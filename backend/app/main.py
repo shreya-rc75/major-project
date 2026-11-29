@@ -1,141 +1,98 @@
-"""FastAPI application factory and configuration."""
+"""FastAPI application entrypoint.
+
+Run from backend/:  uvicorn app.main:app --reload
+Database schema is managed by Alembic (`alembic upgrade head`), not create_all().
+"""
+
 import logging
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
+from app.api import analyses, auth, dashboard, files, patients, users
 from app.core.config import settings
-from app.database import init_db
-# Import API routers
-from app.api import auth, patients
+from app.core.errors import register_error_handlers
+from app.core.ratelimit import limiter
+from app.database import engine
+from app.services import model_service, storage
 
-# Note: other API modules (cases, predictions, reports, dashboard) will be imported
-# below after they are created to ensure the /api prefix is used consistently.
+logging.basicConfig(level=settings.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("cervicare")
 
-# Configure logging
-logging.basicConfig(
-    level=settings.LOG_LEVEL,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-logger = logging.getLogger(__name__)
+API_PREFIX = "/api"
 
-# Create FastAPI application
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    storage.upload_root()  # create upload dir at startup, not at import time
+    status = model_service.model_status()
+    if status["available"]:
+        logger.info("Model found at %s", status["path"])
+    else:
+        logger.warning("Model unavailable: %s. Analyses cannot run until a trained model is added.",
+                       status["reason"])
+    yield
+
+
 app = FastAPI(
-    title="CerviVal - Cervical Cancer Detection AI",
-    description="AI-powered clinical decision support system for cervical cancer screening",
-    version="0.1.0",
+    title=settings.APP_NAME,
+    description="AI-assisted cervical cytology screening support. Not a diagnostic device.",
+    version="0.2.0",
+    lifespan=lifespan,
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
+app.state.limiter = limiter
+register_error_handlers(app)
 
-# Initialize database
-try:
-    init_db()
-    logger.info("Database initialized successfully")
-except Exception as e:
-    logger.error(f"Failed to initialize database: {e}")
-    raise
-
-# Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,  # needed for the httpOnly refresh-token cookie
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
-logger.info(f"CORS configured for origins: {settings.ALLOWED_ORIGINS}")
-
-# Include routers under /api prefix to match frontend
-app.include_router(auth.router, prefix="/api")
-app.include_router(patients.router, prefix="/api")
-
-# Import and include the remaining routers (cases, predictions, reports, dashboard)
-# These modules will be present in app.api package.
-try:
-    from app.api import cases, predictions, reports, dashboard
-    app.include_router(cases.router, prefix="/api")
-    app.include_router(predictions.router, prefix="/api")
-    app.include_router(reports.router, prefix="/api")
-    app.include_router(dashboard.router, prefix="/api")
-except Exception as e:
-    logger.warning(f"Optional API modules not available at startup: {e}")
 
 
-# Global error handlers
-@app.exception_handler(Exception)
-async def general_exception_handler(request, exc: Exception):
-    """Handle unexpected exceptions."""
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
-    return JSONResponse(
-        status_code=500,
-        content={
-            "error": True,
-            "message": "Internal server error",
-            "status_code": 500,
-        },
-    )
-
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request, exc: RequestValidationError):
-    """Handle Pydantic validation errors."""
-    errors = []
-    for error in exc.errors():
-        errors.append({
-            "field": ".".join(str(x) for x in error["loc"][1:]),
-            "message": error["msg"],
-        })
-    return JSONResponse(
-        status_code=422,
-        content={
-            "error": True,
-            "message": "Validation error",
-            "status_code": 422,
-            "details": errors,
-        },
-    )
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
-@app.exception_handler(StarletteHTTPException)
-async def http_exception_handler(request, exc: StarletteHTTPException):
-    """Handle standard HTTP exceptions."""
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": True,
-            "message": exc.detail,
-            "status_code": exc.status_code,
-        },
-    )
-
-
-# Health check endpoints
-@app.get("/", tags=["system"])  # root
-def read_root():
-    """Root health check."""
-    return {
-        "status": "ok",
-        "application": "CerviVal Backend",
-        "version": "0.1.0",
-        "environment": settings.ENVIRONMENT,
-    }
+for module in (auth, users, patients, analyses, files, dashboard):
+    app.include_router(module.router, prefix=API_PREFIX)
 
 
 @app.get("/health", tags=["system"])
-def health_check():
-    """Detailed health check."""
-    return {
-        "status": "healthy",
-        "database": "connected",
-        "environment": settings.ENVIRONMENT,
-    }
+def health():
+    """Liveness: the process is up."""
+    return {"status": "ok", "version": app.version, "environment": settings.ENV}
 
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(
-        "app.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=settings.ENVIRONMENT == "development",
-    )
+@app.get("/ready", tags=["system"])
+def ready():
+    """Readiness: database reachable; reports whether the model is loaded."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:  # pragma: no cover
+        logger.exception("Database readiness check failed")
+        db_ok = False
+    model = model_service.model_status()
+    body = {"database": "ok" if db_ok else "unavailable", "model": "loaded" if model["available"] else "missing"}
+    if not db_ok:
+        return JSONResponse(status_code=503, content=body)
+    return body
+

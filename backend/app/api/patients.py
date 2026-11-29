@@ -1,164 +1,127 @@
-"""Patient management endpoints."""
-import logging
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.orm import Session
-from typing import List
-from app import models, schemas
-from app.database import get_db
-from app.api.auth import get_current_user
-from app.core.exceptions import ResourceNotFoundException, ValidationException
+"""Patient records."""
 
-logger = logging.getLogger(__name__)
+import secrets
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import asc, desc, or_
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.errors import APIError
+from app.database import get_db
+from app.deps import audit, can_write_patients, get_current_user
+from app.models import Analysis, Patient, Specimen, User
+from app.schemas import (
+    Page,
+    PatientCreate,
+    PatientDetail,
+    PatientOut,
+    PatientUpdate,
+    SpecimenIn,
+    SpecimenOut,
+)
+from app.services.serializers import analysis_summary
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
-
-@router.post(
-    "/",
-    response_model=schemas.PatientOut,
-    status_code=status.HTTP_201_CREATED
-)
-def create_patient(
-    patient_in: schemas.PatientCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """Create a new patient record.
-    
-    Requires authentication.
-    """
-    try:
-        patient = models.Patient(**patient_in.dict())
-        db.add(patient)
-        db.commit()
-        db.refresh(patient)
-        logger.info(f"Patient created: {patient.id} by {current_user.email}")
-        return patient
-    except Exception as e:
-        logger.error(f"Failed to create patient: {e}")
-        db.rollback()
-        raise ValidationException(detail="Failed to create patient")
+SORT_FIELDS = {
+    "created_at": Patient.created_at,
+    "full_name": Patient.full_name,
+    "patient_code": Patient.patient_code,
+}
 
 
-@router.get("/", response_model=List[schemas.PatientOut])
+def _new_patient_code(db: Session) -> str:
+    year = datetime.now(timezone.utc).year
+    while True:
+        code = f"PT-{year}-{secrets.token_hex(3).upper()}"
+        if not db.query(Patient.id).filter(Patient.patient_code == code).first():
+            return code
+
+
+def get_patient_or_404(db: Session, patient_id: int) -> Patient:
+    patient = db.get(Patient, patient_id)
+    if not patient:
+        raise APIError(404, "Patient not found")
+    return patient
+
+
+@router.post("", response_model=PatientOut, status_code=201)
+def create_patient(payload: PatientCreate, request: Request, user: User = Depends(can_write_patients),
+                   db: Session = Depends(get_db)):
+    code = (payload.patient_code or "").strip() or _new_patient_code(db)
+    if db.query(Patient.id).filter(Patient.patient_code == code).first():
+        raise APIError(409, f"Patient code '{code}' is already in use")
+    data = payload.model_dump(exclude={"patient_code"})
+    patient = Patient(**data, patient_code=code, created_by_id=user.id)
+    db.add(patient)
+    db.flush()
+    audit(db, "patient_created", user=user, entity_type="patient", entity_id=patient.id, request=request)
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+@router.get("", response_model=Page[PatientOut])
 def list_patients(
-    q: str = None,
-    skip: int = 0,
-    limit: int = 50,
+    q: str | None = Query(None, max_length=100, description="Search name, patient code or phone"),
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    sort: str = Query("created_at", pattern="^(created_at|full_name|patient_code)$"),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
+    _: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
 ):
-    """List patients with optional search.
-    
-    Requires authentication.
-    
-    Args:
-        q: Search query (searches patient name)
-        skip: Number of records to skip (pagination)
-        limit: Number of records to return (max 50)
-    
-    Returns:
-        List of patient records
-    """
-    try:
-        query = db.query(models.Patient)
-        
-        if q:
-            query = query.filter(models.Patient.name.ilike(f"%{q}%"))
-        
-        patients = query.offset(skip).limit(limit).all()
-        return patients
-    except Exception as e:
-        logger.error(f"Failed to list patients: {e}")
-        raise ValidationException(detail="Failed to retrieve patients")
+    query = db.query(Patient)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(Patient.full_name.ilike(like), Patient.patient_code.ilike(like),
+                                 Patient.phone.ilike(like)))
+    total = query.count()
+    direction = asc if order == "asc" else desc
+    items = query.order_by(direction(SORT_FIELDS[sort]), Patient.id).offset((page - 1) * size).limit(size).all()
+    return Page(items=items, total=total, page=page, size=size)
 
 
-@router.get("/{patient_id}", response_model=schemas.PatientOut)
-def get_patient(
-    patient_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """Get a specific patient by ID.
-    
-    Requires authentication.
-    """
-    try:
-        patient = db.query(models.Patient).filter(
-            models.Patient.id == patient_id
-        ).first()
-        
-        if not patient:
-            raise ResourceNotFoundException("Patient", str(patient_id))
-        
-        return patient
-    except ResourceNotFoundException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to get patient {patient_id}: {e}")
-        raise ValidationException(detail="Failed to retrieve patient")
+@router.get("/{patient_id}", response_model=PatientDetail)
+def get_patient(patient_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    patient = (
+        db.query(Patient)
+        .options(selectinload(Patient.specimens), selectinload(Patient.analyses).selectinload(Analysis.result))
+        .filter(Patient.id == patient_id)
+        .first()
+    )
+    if not patient:
+        raise APIError(404, "Patient not found")
+    detail = PatientDetail.model_validate(patient, from_attributes=True).model_dump()
+    detail["analyses"] = [
+        analysis_summary(a) for a in sorted(patient.analyses, key=lambda a: a.id, reverse=True) if not a.is_deleted
+    ]
+    return detail
 
 
-@router.put("/{patient_id}", response_model=schemas.PatientOut)
-def update_patient(
-    patient_id: int,
-    patient_in: schemas.PatientCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """Update a patient record.
-    
-    Requires authentication.
-    """
-    try:
-        patient = db.query(models.Patient).filter(
-            models.Patient.id == patient_id
-        ).first()
-        
-        if not patient:
-            raise ResourceNotFoundException("Patient", str(patient_id))
-        
-        for key, value in patient_in.dict().items():
-            setattr(patient, key, value)
-        
-        db.add(patient)
-        db.commit()
-        db.refresh(patient)
-        logger.info(f"Patient updated: {patient_id} by {current_user.email}")
-        return patient
-    except ResourceNotFoundException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to update patient {patient_id}: {e}")
-        db.rollback()
-        raise ValidationException(detail="Failed to update patient")
+@router.patch("/{patient_id}", response_model=PatientOut)
+def update_patient(patient_id: int, payload: PatientUpdate, request: Request,
+                   user: User = Depends(can_write_patients), db: Session = Depends(get_db)):
+    patient = get_patient_or_404(db, patient_id)
+    changes = payload.model_dump(exclude_unset=True)
+    for key, value in changes.items():
+        setattr(patient, key, value)
+    audit(db, "patient_updated", user=user, entity_type="patient", entity_id=patient.id, request=request,
+          details={"fields": sorted(changes)})
+    db.commit()
+    db.refresh(patient)
+    return patient
 
 
-@router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_patient(
-    patient_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """Delete a patient record.
-    
-    Requires authentication.
-    """
-    try:
-        patient = db.query(models.Patient).filter(
-            models.Patient.id == patient_id
-        ).first()
-        
-        if not patient:
-            raise ResourceNotFoundException("Patient", str(patient_id))
-        
-        db.delete(patient)
-        db.commit()
-        logger.info(f"Patient deleted: {patient_id} by {current_user.email}")
-        return None
-    except ResourceNotFoundException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to delete patient {patient_id}: {e}")
-        db.rollback()
-        raise ValidationException(detail="Failed to delete patient")
+@router.post("/{patient_id}/specimens", response_model=SpecimenOut, status_code=201)
+def add_specimen(patient_id: int, payload: SpecimenIn, request: Request,
+                 user: User = Depends(can_write_patients), db: Session = Depends(get_db)):
+    get_patient_or_404(db, patient_id)
+    specimen = Specimen(patient_id=patient_id, **payload.model_dump())
+    db.add(specimen)
+    db.flush()
+    audit(db, "specimen_created", user=user, entity_type="specimen", entity_id=specimen.id, request=request)
+    db.commit()
+    db.refresh(specimen)
+    return specimen

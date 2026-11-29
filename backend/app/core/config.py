@@ -1,14 +1,15 @@
-"""Validated application settings loaded from environment or backend/.env."""
+"""Validated application settings loaded from the environment or backend/.env."""
 
 from pathlib import Path
 from typing import Optional
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from typing_extensions import Annotated
 
 
 class Settings(BaseSettings):
-    """Runtime configuration. JWT_SECRET is deliberately required."""
+    """Runtime configuration. JWT_SECRET has no default on purpose."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -17,24 +18,42 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Core
+    ENV: str = "development"
+    DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
+    APP_NAME: str = "CerviCare AI"
+
+    # Database
     DATABASE_URL: str = "sqlite:///./cervicare_dev.db"
+
+    # Auth
     JWT_SECRET: str = Field(..., min_length=32)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_MINUTES: int = Field(default=15, gt=0)
     REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
-    CORS_ORIGINS: list[str] = Field(
-        default_factory=lambda: [
-            "http://localhost:5173",
-            "http://localhost:3000",
-            "http://127.0.0.1:5173",
-        ]
+    TWO_FACTOR_TOKEN_MINUTES: int = Field(default=5, gt=0)
+    PASSWORD_RESET_MINUTES: int = Field(default=30, gt=0)
+    TOTP_ISSUER: str = "CerviCare AI"
+    LOGIN_RATE_LIMIT: str = "5/minute"
+    FRONTEND_URL: str = "http://localhost:5173"
+
+    # CORS
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
+
+    # Storage / uploads
     UPLOAD_DIR: Path = Path("./var/uploads")
     MAX_UPLOAD_MB: int = Field(default=20, gt=0)
+
+    # Model
     MODEL_PATH: Path = Path("../ml/models/model.pt")
     MODEL_SHA256: Optional[str] = None
-    DEBUG: bool = False
-    ENV: str = "development"
+
+    # Bootstrap admin (used by `python -m app.seed`)
+    ADMIN_EMAIL: Optional[str] = None
+    ADMIN_PASSWORD: Optional[str] = None
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -43,24 +62,30 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
-    @field_validator("MODEL_SHA256")
+    @field_validator("MODEL_SHA256", mode="before")
     @classmethod
     def validate_model_sha256(cls, value):
-        if value is not None and (len(value) != 64 or any(c not in "0123456789abcdefABCDEF" for c in value)):
+        if value in (None, ""):
+            return None
+        if len(value) != 64 or any(c not in "0123456789abcdefABCDEF" for c in value):
             raise ValueError("MODEL_SHA256 must be a 64-character hexadecimal SHA-256 digest")
-        return value.lower() if value else value
+        return value.lower()
 
     @property
     def is_production(self) -> bool:
         return self.ENV.strip().lower() == "production"
 
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.MAX_UPLOAD_MB * 1024 * 1024
+
 
 try:
     settings = Settings()
-except Exception as exc:
+except Exception as exc:  # pragma: no cover - startup guard
     if "JWT_SECRET" in str(exc):
         raise RuntimeError(
-            "JWT_SECRET is required (minimum 32 characters). Set it in backend/.env "
-            "or in the process environment before starting the API."
+            "JWT_SECRET is required (minimum 32 characters). Set it in backend/.env. Generate one with: "
+            'python -c "import secrets; print(secrets.token_hex(32))"'
         ) from exc
     raise

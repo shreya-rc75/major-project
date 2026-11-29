@@ -39,8 +39,7 @@ def get_db():
     try:
         yield db
     except Exception:
-        logger.exception("Database session failed; rolling back")
-        db.rollback()
+        db.rollback()  # unexpected errors are logged by the global error handler
         raise
     finally:
         db.close()

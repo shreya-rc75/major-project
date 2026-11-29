@@ -1,90 +1,244 @@
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, Text, ForeignKey, Float
-from sqlalchemy.orm import relationship
-from .database import Base
+"""SQLAlchemy ORM models for CerviCare AI."""
 
-class User(Base):
+from __future__ import annotations
+
+import enum
+from datetime import date, datetime, timezone
+from typing import Optional
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _enum(cls):
+    """Store enums as their string values (portable across SQLite/PostgreSQL)."""
+    return Enum(cls, native_enum=False, values_callable=lambda e: [m.value for m in e], length=32)
+
+
+class Role(str, enum.Enum):
+    ADMIN = "admin"
+    CLINICIAN = "clinician"
+    TECHNICIAN = "technician"
+    VIEWER = "viewer"
+
+
+class AnalysisStatus(str, enum.Enum):
+    PENDING = "pending"
+    UPLOADED = "uploaded"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    REVIEWED = "reviewed"
+
+
+class FindingLabel(str, enum.Enum):
+    NORMAL = "normal"
+    LOW_GRADE = "low_grade"
+    HIGH_GRADE = "high_grade"
+    INCONCLUSIVE = "inconclusive"
+
+
+class ReviewOutcome(str, enum.Enum):
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    NEEDS_FOLLOW_UP = "needs_follow_up"
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class User(TimestampMixin, Base):
     __tablename__ = "users"
-    id = Column(Integer, primary_key=True, index=True)
-    email = Column(String(256), unique=True, index=True, nullable=False)
-    hashed_password = Column(String(256), nullable=False)
-    full_name = Column(String(256), nullable=True)
-    role = Column(String(64), nullable=True, default="Pathologist")
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
 
-    cases = relationship("Case", back_populates="created_by_user")
-    reports = relationship("Report", back_populates="uploaded_by")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(256), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(256))
+    hashed_password: Mapped[str] = mapped_column(String(256))
+    role: Mapped[Role] = mapped_column(_enum(Role), default=Role.VIEWER)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    totp_secret: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
-class Patient(Base):
+    sessions: Mapped[list["RefreshSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class Patient(TimestampMixin, Base):
     __tablename__ = "patients"
-    id = Column(Integer, primary_key=True, index=True)
-    patient_identifier = Column(String(128), unique=True, index=True, nullable=False)
-    name = Column(String(256), nullable=False)
-    age = Column(Integer, nullable=True)
-    gender = Column(String(32), nullable=True)
-    phone = Column(String(50), nullable=True)
-    email = Column(String(256), nullable=True)
-    address = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow)
 
-    cases = relationship("Case", back_populates="patient")
-    reports = relationship("Report", back_populates="patient")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(256), index=True)
+    date_of_birth: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    hpv_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    clinical_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
 
-class Case(Base):
-    __tablename__ = "cases"
-    id = Column(Integer, primary_key=True, index=True)
-    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
-    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    clinical_data = Column(Text, nullable=True)
-    status = Column(String(50), default="draft")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow)
+    specimens: Mapped[list["Specimen"]] = relationship(back_populates="patient", cascade="all, delete-orphan")
+    analyses: Mapped[list["Analysis"]] = relationship(back_populates="patient")
 
-    patient = relationship("Patient", back_populates="cases")
-    created_by_user = relationship("User", back_populates="cases")
-    images = relationship("Image", back_populates="case")
-    predictions = relationship("Prediction", back_populates="case")
-    reports = relationship("Report", back_populates="case")
+
+class Specimen(Base):
+    __tablename__ = "specimens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), index=True)
+    specimen_type: Mapped[str] = mapped_column(String(64), default="pap_smear")
+    collection_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    collected_by: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    patient: Mapped[Patient] = relationship(back_populates="specimens")
+
 
 class Image(Base):
     __tablename__ = "images"
-    id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
-    filename = Column(String(512), nullable=False)
-    filepath = Column(String(1024), nullable=False)
-    file_type = Column(String(128), nullable=True)
-    file_size = Column(Integer, nullable=True)
-    uploaded_at = Column(DateTime, default=datetime.utcnow)
 
-    case = relationship("Case", back_populates="images")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
+    stored_path: Mapped[str] = mapped_column(String(1024))
+    original_filename: Mapped[str] = mapped_column(String(256))
+    mime_type: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    quality: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    uploaded_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-class Prediction(Base):
-    __tablename__ = "predictions"
-    id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
-    risk_score = Column(Float, nullable=True)
-    risk_level = Column(String(64), nullable=True)
-    predicted_stage = Column(String(128), nullable=True)
-    confidence = Column(Float, nullable=True)
-    model_version = Column(String(64), nullable=True)
-    prediction_details = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
 
-    case = relationship("Case", back_populates="predictions")
+class Analysis(TimestampMixin, Base):
+    __tablename__ = "analyses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    specimen_id: Mapped[Optional[int]] = mapped_column(ForeignKey("specimens.id"), nullable=True)
+    status: Mapped[AnalysisStatus] = mapped_column(_enum(AnalysisStatus), default=AnalysisStatus.PENDING, index=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    patient: Mapped[Patient] = relationship(back_populates="analyses")
+    specimen: Mapped[Optional[Specimen]] = relationship()
+    images: Mapped[list[Image]] = relationship(cascade="all, delete-orphan", order_by="Image.id")
+    model_runs: Mapped[list["ModelRun"]] = relationship(cascade="all, delete-orphan")
+    detections: Mapped[list["Detection"]] = relationship(cascade="all, delete-orphan")
+    result: Mapped[Optional["AnalysisResult"]] = relationship(cascade="all, delete-orphan", uselist=False)
+    reviews: Mapped[list["ReviewDecision"]] = relationship(cascade="all, delete-orphan", order_by="ReviewDecision.id")
+
+
+class ModelRun(Base):
+    __tablename__ = "model_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
+    model_name: Mapped[str] = mapped_column(String(128))
+    model_version: Mapped[str] = mapped_column(String(64))
+    model_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    inference_ms: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Detection(Base):
+    __tablename__ = "detections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
+    label: Mapped[FindingLabel] = mapped_column(_enum(FindingLabel))
+    confidence: Mapped[float] = mapped_column(Float)
+    bbox_x: Mapped[float] = mapped_column(Float)
+    bbox_y: Mapped[float] = mapped_column(Float)
+    bbox_w: Mapped[float] = mapped_column(Float)
+    bbox_h: Mapped[float] = mapped_column(Float)
+    contour: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+
+
+class AnalysisResult(Base):
+    __tablename__ = "analysis_results"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), unique=True)
+    overall_label: Mapped[FindingLabel] = mapped_column(_enum(FindingLabel))
+    overall_confidence: Mapped[float] = mapped_column(Float)
+    class_probabilities: Mapped[dict] = mapped_column(JSON)
+    heatmap_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    overlay_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    visualization_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ReviewDecision(Base):
+    __tablename__ = "review_decisions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    decision: Mapped[ReviewOutcome] = mapped_column(_enum(ReviewOutcome))
+    corrected_label: Mapped[Optional[FindingLabel]] = mapped_column(_enum(FindingLabel), nullable=True)
+    comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    reviewer: Mapped[User] = relationship()
+
 
 class Report(Base):
     __tablename__ = "reports"
-    id = Column(Integer, primary_key=True, index=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
-    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
-    prediction_id = Column(Integer, ForeignKey("predictions.id"), nullable=True)
-    report_text = Column(Text, nullable=True)
-    recommendation = Column(Text, nullable=True)
-    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
 
-    case = relationship("Case", back_populates="reports")
-    patient = relationship("Patient", back_populates="reports")
-    uploaded_by = relationship("User", back_populates="reports")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id"), index=True)
+    report_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    pdf_path: Mapped[str] = mapped_column(String(1024))
+    status: Mapped[str] = mapped_column(String(32))
+    generated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    entity_type: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

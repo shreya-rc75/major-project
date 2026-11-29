@@ -1,13 +1,18 @@
-# Simple Dockerfile for backend
 FROM python:3.11-slim
 
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 
-COPY ./requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+RUN useradd --create-home --uid 1000 appuser
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-COPY ./app /app/app
+COPY alembic.ini .
+COPY alembic ./alembic
+COPY app ./app
+RUN mkdir -p /app/var/uploads && chown -R appuser /app/var
+USER appuser
 
-ENV PYTHONUNBUFFERED=1
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 8000
+# Apply migrations, then start the API.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
