@@ -218,6 +218,7 @@ def get_result(analysis_id: int, _: User = Depends(get_current_user), db: Sessio
             "original": f"/api/files/images/{analysis.images[-1].id}" if analysis.images else None,
             "overlay": f"/api/files/analyses/{analysis.id}/overlay" if r.overlay_path else None,
             "heatmap": f"/api/files/analyses/{analysis.id}/heatmap" if r.heatmap_path else None,
+            "preview": f"/api/files/analyses/{analysis.id}/preview" if r.overlay_path else None,
         },
         "model": {"name": run.model_name, "version": run.model_version, "sha256": run.model_sha256,
                   "inference_ms": run.inference_ms} if run else None,

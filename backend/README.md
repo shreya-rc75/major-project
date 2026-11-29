@@ -1,4 +1,4 @@
-# CerviCare AI — Backend (FastAPI)
+# CerviVal — Backend (FastAPI)
 
 ## Run locally (Windows / macOS / Linux, Python 3.10–3.13)
 

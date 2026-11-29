@@ -84,7 +84,7 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
         return t
 
     story = [
-        Paragraph("<b>CerviCare AI</b> - Cervical Cytology Analysis Report", ss["Title"]),
+        Paragraph("<b>CerviVal</b> - Cervical Cytology Analysis Report", ss["Title"]),
         Table([[Paragraph(f"<b>{status}</b>", ParagraphStyle(
             "st", parent=body, textColor=colors.white, alignment=1))]],
             colWidths=[170 * mm],
@@ -157,5 +157,5 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(str(out_path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
                             topMargin=15 * mm, bottomMargin=18 * mm, title=f"Report {report_code}",
-                            author="CerviCare AI")
+                            author="CerviVal")
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

@@ -49,3 +49,4 @@ ml/models/*.json
 .coverage
 htmlcov/
 .pytest_cache/
+e2e/screenshots/

@@ -57,6 +57,10 @@ def run_analysis(analysis_id: int, user_id: int | None = None) -> None:
             db.flush()
 
             derived = f"{analysis.id}/derived"
+            # Browser-friendly preview (TIFF can't be shown in browsers); also the 3D texture.
+            preview = PILImage.fromarray(rgb)
+            preview.thumbnail((2048, 2048))
+            _save_png(np.array(preview), f"{derived}/preview.png")
             overlay = _save_png(render_overlay(rgb, cells), f"{derived}/overlay.png")
             heatmap = _save_png(render_heatmap(rgb, out["heatmap"]), f"{derived}/heatmap.png")
             vis_rel = f"{derived}/visualization.json"

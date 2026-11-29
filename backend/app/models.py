@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models for CerviCare AI."""
+"""SQLAlchemy ORM models for CerviVal."""
 
 from __future__ import annotations
 

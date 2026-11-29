@@ -117,7 +117,7 @@ def test_full_api_run(client, headers, model_file):
     res = client.get(f"/api/analyses/{aid}/result", headers=headers["viewer"]).json()
     assert res["model"]["version"] == "0.0.1" and len(res["model"]["sha256"]) == 64
     assert len(res["detections"]) >= 4 and "requires clinician review" in res["disclaimer"]
-    for kind in ("overlay", "heatmap"):
+    for kind in ("overlay", "heatmap", "preview"):
         img = client.get(res["images"][kind], headers=h)
         assert img.status_code == 200 and img.headers["content-type"] == "image/png"
     vis = client.get(f"/api/analyses/{aid}/visualization", headers=h).json()

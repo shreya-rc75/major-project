@@ -29,7 +29,7 @@ def get_image(image_id: int, request: Request, user: User = Depends(get_current_
     return FileResponse(path, media_type=image.mime_type, headers={"Cache-Control": "private, no-store"})
 
 
-DERIVED = {"overlay": "overlay_path", "heatmap": "heatmap_path"}
+DERIVED = {"overlay": "overlay_path", "heatmap": "heatmap_path", "preview": "overlay_path"}
 
 
 @router.get("/analyses/{analysis_id}/{kind}")
@@ -40,6 +40,8 @@ def get_derived(analysis_id: int, kind: str, user: User = Depends(get_current_us
     if not analysis or analysis.is_deleted or not analysis.result:
         raise APIError(404, "File not found")
     rel = getattr(analysis.result, DERIVED[kind])
+    if kind == "preview" and rel:  # stored next to the overlay
+        rel = rel.rsplit("/", 1)[0] + "/preview.png"
     path = resolve_stored(rel) if rel else None
     if not path or not path.is_file():
         raise APIError(404, "File not found")
