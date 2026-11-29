@@ -1,71 +1,46 @@
-"""Database connection and session management."""
+"""SQLAlchemy database engine and request-scoped sessions."""
+
 import logging
-from sqlalchemy import create_engine, event, pool
-from sqlalchemy.orm import sessionmaker, declarative_base
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import NullPool
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
-
-# Determine if using SQLite (for development) or PostgreSQL (production)
 is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 
-# Create engine with appropriate settings
+engine_options = {"pool_pre_ping": True}
 if is_sqlite:
-    # SQLite configuration for development
-    engine = create_engine(
-        settings.DATABASE_URL,
+    engine_options.update(
         connect_args={"check_same_thread": False},
-        poolclass=NullPool,  # Avoid threading issues in dev
+        poolclass=NullPool,
     )
 else:
-    # PostgreSQL configuration for production
-    engine = create_engine(
-        settings.DATABASE_URL,
-        pool_size=10,
-        max_overflow=20,
-        pool_pre_ping=True,  # Verify connection before using
-        pool_recycle=3600,   # Recycle connections after 1 hour
-    )
+    engine_options.update(pool_size=10, max_overflow=20, pool_recycle=3600)
 
-# For SQLite, enable foreign keys
+engine = create_engine(settings.DATABASE_URL, **engine_options)
+
 if is_sqlite:
     @event.listens_for(engine, "connect")
-    def set_sqlite_pragma(dbapi_conn, connection_record):
-        cursor = dbapi_conn.cursor()
+    def enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine,
-)
-
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+
 def get_db():
-    """FastAPI dependency that yields a DB session."""
+    """Yield a database session and roll back failed requests."""
     db = SessionLocal()
     try:
         yield db
-    except Exception as e:
-        logger.error(f"Database session error: {e}")
+    except Exception:
+        logger.exception("Database session failed; rolling back")
         db.rollback()
         raise
     finally:
         db.close()
-
-def init_db():
-    """Initialize database tables.
-    
-    Creates all tables defined in models.Base.
-    Safe to call multiple times - only creates missing tables.
-    """
-    try:
-        logger.info(f"Initializing database: {settings.DATABASE_URL}")
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database tables initialized successfully.")
-    except Exception as e:
-        logger.error(f"Failed to initialize database: {e}")
-        raise

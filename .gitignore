@@ -12,6 +12,24 @@ dist
 dist-ssr
 *.local
 
+# Python and local environment
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Local databases and private patient uploads
+*.db
+backend/var/
+backend/uploads/
+
+# Model weights and generated artifacts
+ml/models/*.pt
+ml/models/*.pth
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
