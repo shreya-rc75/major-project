@@ -1,0 +1,67 @@
+# API guide
+
+Base URL: `http://localhost:8000/api` (in Docker: `http://localhost:8080/api`).
+Interactive OpenAPI docs: `http://localhost:8000/docs` (disabled when `ENV=production`).
+
+Errors always look like:
+```json
+{"error": {"code": "validation_error", "message": "Invalid request data",
+           "details": [{"field": "full_name", "message": "Field required"}]}}
+```
+List endpoints return `{"items": [...], "total": 42, "page": 1, "size": 20}`.
+
+## Endpoints
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| POST | `/auth/login` | public | Email + password → tokens, or `{requires_2fa, temp_token}` |
+| POST | `/auth/2fa/verify` | public | `temp_token` + 6-digit code → tokens |
+| POST | `/auth/refresh` | cookie | Rotate refresh cookie, new access token |
+| POST | `/auth/logout` | any | Revoke refresh session |
+| GET | `/auth/me` | any | Current user |
+| POST | `/auth/2fa/setup` · `/2fa/enable` · `/2fa/disable` | any | Manage TOTP |
+| POST | `/auth/change-password` | any | Change own password |
+| POST | `/auth/password-reset/request` · `/confirm` | public | Reset flow (link printed to server log) |
+| POST | `/auth/register` | admin | Create a user |
+| GET / PATCH | `/users`, `/users/{id}` | admin | List users; change role / activate |
+| GET | `/dashboard/stats` | any | Counts by status and finding, recent analyses |
+| POST / GET | `/patients` | write / any | Create; list with `q`, `page`, `size`, `sort`, `order` |
+| GET / PATCH | `/patients/{id}` | any / write | Detail with specimens and analyses; update |
+| POST | `/patients/{id}/specimens` | write | Add specimen |
+| POST / GET | `/analyses` | write / any | Create (with specimen); list with `status`, `patient_id`, `q`, dates |
+| GET / DELETE | `/analyses/{id}` | any / admin | Detail; soft delete |
+| POST | `/analyses/{id}/upload` | write | Multipart `file` (JPEG/PNG/TIFF ≤ 20 MB) → quality report |
+| POST | `/analyses/{id}/run` | write | Start background analysis (202); 503 if no model |
+| GET | `/analyses/{id}/result` | any | Finding, confidence, probabilities, detections, model info, image URLs |
+| GET | `/analyses/{id}/visualization` | any | Data for the 2D/3D viewer |
+| POST | `/analyses/{id}/review` | clinician, admin | `confirmed` / `rejected` / `needs_follow_up`, optional correction |
+| GET | `/analyses/{id}/audit` | any | Audit trail |
+| GET | `/files/images/{id}`, `/files/analyses/{id}/{overlay,heatmap,preview}` | any | Protected images |
+| POST / GET | `/reports/{analysis_id}`, `/reports` | write / any | Generate PDF; list |
+| GET | `/reports/{id}/download` | any | PDF file |
+| GET | `/health`, `/ready` (no `/api` prefix) | public | Liveness; DB + model readiness |
+
+"write" = admin, clinician or technician.
+
+## curl walkthrough
+```bash
+API=http://localhost:8000/api
+TOKEN=$(curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@example.com","password":"Admin12345"}' | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+AUTH="Authorization: Bearer $TOKEN"
+
+PID=$(curl -s -X POST $API/patients -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"full_name":"Demo Patient","hpv_status":"unknown"}' | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+AID=$(curl -s -X POST $API/analyses -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"patient_id\":$PID,\"specimen\":{\"collection_date\":\"2026-11-20\"}}" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+
+curl -s -X POST $API/analyses/$AID/upload -H "$AUTH" -F "file=@e2e/sample_slide.png"
+curl -s -X POST $API/analyses/$AID/run -H "$AUTH"
+# poll until the background analysis finishes
+until curl -s $API/analyses/$AID -H "$AUTH" | grep -qE '"status":"(completed|failed)"'; do sleep 2; done
+curl -s $API/analyses/$AID/result -H "$AUTH"
+curl -s -X POST $API/analyses/$AID/review -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"decision":"confirmed","comments":"Agree"}'
+REP=$(curl -s -X POST $API/reports/$AID -H "$AUTH" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+curl -s $API/reports/$REP/download -H "$AUTH" -o report.pdf
+```

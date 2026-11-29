@@ -5,11 +5,12 @@ Database schema is managed by Alembic (`alembic upgrade head`), not create_all()
 """
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api import analyses, auth, dashboard, files, patients, reports, users
@@ -20,9 +21,17 @@ from app.database import engine
 from app.services import model_service, storage
 
 logging.basicConfig(level=settings.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger("cervicare")
+logger = logging.getLogger("cervival")
 
 API_PREFIX = "/api"
+
+
+def _warm_model() -> None:
+    try:
+        model_service.get_engine()
+        logger.info("Model loaded and ready")
+    except Exception:  # surfaced again, with details, when an analysis is run
+        logger.exception("Model warm-up failed")
 
 
 @asynccontextmanager
@@ -30,7 +39,9 @@ async def lifespan(_: FastAPI):
     storage.upload_root()  # create upload dir at startup, not at import time
     status = model_service.model_status()
     if status["available"]:
-        logger.info("Model found at %s", status["path"])
+        logger.info("Model found at %s; loading in the background", status["path"])
+        # Warm the model so the first analysis doesn't pay the PyTorch start-up cost.
+        threading.Thread(target=_warm_model, daemon=True).start()
     else:
         logger.warning("Model unavailable: %s. Analyses cannot run until a trained model is added.",
                        status["reason"])

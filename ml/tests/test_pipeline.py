@@ -19,7 +19,7 @@ ML = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ML))
 
 import prepare_data  # noqa: E402
-from cervinet import build_model, eval_transform, set_seed  # noqa: E402
+from cervinet import build_model, set_seed  # noqa: E402
 from evaluate import compute_metrics, expected_calibration_error  # noqa: E402
 
 # nucleus radius grows with grade, like the real nucleus/cytoplasm-ratio cue

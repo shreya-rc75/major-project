@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Generic, Optional, TypeVar
+from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -48,7 +48,7 @@ class UserOut(ORM):
     is_active: bool
     totp_enabled: bool
     created_at: datetime
-    last_login_at: Optional[datetime] = None
+    last_login_at: datetime | None = None
 
 
 class UserCreate(BaseModel):
@@ -61,9 +61,9 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = Field(default=None, min_length=1, max_length=256)
-    role: Optional[Role] = None
-    is_active: Optional[bool] = None
+    full_name: str | None = Field(default=None, min_length=1, max_length=256)
+    role: Role | None = None
+    is_active: bool | None = None
 
 
 class LoginRequest(BaseModel):
@@ -122,12 +122,12 @@ class Message(BaseModel):
 # ---------------- Patients ----------------
 class PatientBase(BaseModel):
     full_name: str = Field(min_length=1, max_length=256)
-    date_of_birth: Optional[date] = None
-    phone: Optional[str] = Field(default=None, max_length=32)
-    email: Optional[EmailStr] = None
-    address: Optional[str] = None
-    hpv_status: Optional[str] = Field(default=None, pattern="^(positive|negative|unknown)$")
-    clinical_notes: Optional[str] = None
+    date_of_birth: date | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    email: EmailStr | None = None
+    address: str | None = None
+    hpv_status: str | None = Field(default=None, pattern="^(positive|negative|unknown)$")
+    clinical_notes: str | None = None
 
     @field_validator("date_of_birth")
     @classmethod
@@ -138,17 +138,17 @@ class PatientBase(BaseModel):
 
 
 class PatientCreate(PatientBase):
-    patient_code: Optional[str] = Field(default=None, max_length=64, description="Auto-generated if omitted")
+    patient_code: str | None = Field(default=None, max_length=64, description="Auto-generated if omitted")
 
 
 class PatientUpdate(BaseModel):
-    full_name: Optional[str] = Field(default=None, min_length=1, max_length=256)
-    date_of_birth: Optional[date] = None
-    phone: Optional[str] = Field(default=None, max_length=32)
-    email: Optional[EmailStr] = None
-    address: Optional[str] = None
-    hpv_status: Optional[str] = Field(default=None, pattern="^(positive|negative|unknown)$")
-    clinical_notes: Optional[str] = None
+    full_name: str | None = Field(default=None, min_length=1, max_length=256)
+    date_of_birth: date | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    email: EmailStr | None = None
+    address: str | None = None
+    hpv_status: str | None = Field(default=None, pattern="^(positive|negative|unknown)$")
+    clinical_notes: str | None = None
 
 
 class PatientOut(PatientBase, ORM):
@@ -160,9 +160,9 @@ class PatientOut(PatientBase, ORM):
 
 class SpecimenIn(BaseModel):
     specimen_type: str = Field(default="pap_smear", max_length=64)
-    collection_date: Optional[date] = None
-    collected_by: Optional[str] = Field(default=None, max_length=256)
-    notes: Optional[str] = None
+    collection_date: date | None = None
+    collected_by: str | None = Field(default=None, max_length=256)
+    notes: str | None = None
 
 
 class SpecimenOut(SpecimenIn, ORM):
@@ -174,8 +174,8 @@ class SpecimenOut(SpecimenIn, ORM):
 # ---------------- Analyses ----------------
 class AnalysisCreate(BaseModel):
     patient_id: int
-    specimen: Optional[SpecimenIn] = None
-    specimen_id: Optional[int] = None
+    specimen: SpecimenIn | None = None
+    specimen_id: int | None = None
 
 
 class ImageOut(ORM):
@@ -186,43 +186,43 @@ class ImageOut(ORM):
     sha256: str
     width: int
     height: int
-    quality: Optional[dict] = None
+    quality: dict | None = None
     created_at: datetime
 
 
 class ReviewIn(BaseModel):
     decision: ReviewOutcome
-    corrected_label: Optional[FindingLabel] = None
-    comments: Optional[str] = Field(default=None, max_length=4000)
+    corrected_label: FindingLabel | None = None
+    comments: str | None = Field(default=None, max_length=4000)
 
 
 class ReviewOut(ORM):
     id: int
     decision: ReviewOutcome
-    corrected_label: Optional[FindingLabel] = None
-    comments: Optional[str] = None
+    corrected_label: FindingLabel | None = None
+    comments: str | None = None
     reviewer_id: int
-    reviewer_name: Optional[str] = None
+    reviewer_name: str | None = None
     created_at: datetime
 
 
 class AnalysisSummary(ORM):
     id: int
     patient_id: int
-    patient_code: Optional[str] = None
-    patient_name: Optional[str] = None
+    patient_code: str | None = None
+    patient_name: str | None = None
     status: AnalysisStatus
-    overall_label: Optional[FindingLabel] = None
-    overall_confidence: Optional[float] = None
+    overall_label: FindingLabel | None = None
+    overall_confidence: float | None = None
     created_at: datetime
     updated_at: datetime
 
 
 class AnalysisOut(AnalysisSummary):
-    specimen: Optional[SpecimenOut] = None
+    specimen: SpecimenOut | None = None
     images: list[ImageOut] = []
     reviews: list[ReviewOut] = []
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
 
 class PatientDetail(PatientOut):
@@ -238,11 +238,11 @@ class UploadOut(BaseModel):
 
 class AuditOut(ORM):
     id: int
-    user_id: Optional[int] = None
+    user_id: int | None = None
     action: str
-    entity_type: Optional[str] = None
-    entity_id: Optional[str] = None
-    details: Optional[dict] = None
+    entity_type: str | None = None
+    entity_id: str | None = None
+    details: dict | None = None
     created_at: datetime
 
 
@@ -261,6 +261,6 @@ class ReportOut(ORM):
     report_code: str
     status: str
     created_at: datetime
-    patient_code: Optional[str] = None
-    patient_name: Optional[str] = None
-    overall_label: Optional[FindingLabel] = None
+    patient_code: str | None = None
+    patient_name: str | None = None
+    overall_label: FindingLabel | None = None

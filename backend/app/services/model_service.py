@@ -66,7 +66,7 @@ def get_engine():
             return _load_engine(status["path"], status["sha256"])
         except Exception as exc:
             logger.exception("Failed to load model")
-            raise APIError(503, MODEL_UNAVAILABLE, details={"reason": f"Model failed to load: {exc}"})
+            raise APIError(503, MODEL_UNAVAILABLE, details={"reason": f"Model failed to load: {exc}"}) from exc
 
 
 def reset_cache() -> None:

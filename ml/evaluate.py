@@ -34,7 +34,7 @@ def expected_calibration_error(probs: np.ndarray, y: np.ndarray, bins: int = 10)
     correct = probs.argmax(1) == y
     edges = np.linspace(0, 1, bins + 1)
     ece = 0.0
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in zip(edges[:-1], edges[1:], strict=False):
         m = (conf > lo) & (conf <= hi)
         if m.any():
             ece += m.mean() * abs(correct[m].mean() - conf[m].mean())
@@ -131,7 +131,7 @@ def save_plots(y: np.ndarray, probs: np.ndarray, classes: list[str], out: Path, 
     conf, correct = probs.max(1), probs.argmax(1) == y
     edges = np.linspace(0, 1, 11)
     accs, mids = [], []
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in zip(edges[:-1], edges[1:], strict=False):
         m = (conf > lo) & (conf <= hi)
         if m.any():
             accs.append(correct[m].mean())

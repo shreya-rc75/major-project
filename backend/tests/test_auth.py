@@ -1,7 +1,7 @@
 import pyotp
+from conftest import PASSWORD, login, make_user, totp_now
 
 from app.models import Role
-from conftest import PASSWORD, login, make_user, totp_now
 
 
 def test_health(client):

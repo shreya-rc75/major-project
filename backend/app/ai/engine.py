@@ -119,13 +119,13 @@ class InferenceEngine:
 
         for start in range(0, len(cells), BATCH):
             batch = cells[start:start + BATCH]
-            crops, boxes = zip(*(self._crop(rgb, c) for c in batch))
+            crops, boxes = zip(*(self._crop(rgb, c) for c in batch), strict=False)
             probs, cams = self._classify_with_cam(self._to_tensor(list(crops)))
-            for cell, p, cam, (x0, y0, side, _) in zip(batch, probs, cams, boxes):
+            for cell, p, cam, (x0, y0, side, _) in zip(batch, probs, cams, boxes, strict=False):
                 top = int(p.argmax())
                 conf = float(p[top])
                 label = self.classes[top] if conf >= self.threshold else "inconclusive"
-                results.append(CellResult(cell, label, conf, {c: float(v) for c, v in zip(self.classes, p)}))
+                results.append(CellResult(cell, label, conf, {c: float(v) for c, v in zip(self.classes, p, strict=False)}))
                 # paste the crop's CAM into the full-size heatmap
                 cam_full = cv2.resize(cam, (side, side), interpolation=cv2.INTER_LINEAR)
                 xa, ya, xb, yb = max(x0, 0), max(y0, 0), min(x0 + side, w), min(y0 + side, h)

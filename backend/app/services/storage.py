@@ -108,8 +108,8 @@ def save_upload(data: bytes, analysis_id: int) -> StoredImage:
         with PILImage.open(io.BytesIO(data)) as img:
             img.load()
             rgb = np.array(img.convert("RGB"))
-    except (UnidentifiedImageError, OSError, SyntaxError, PILImage.DecompressionBombError):
-        raise APIError(415, "File is not a valid image. Allowed types: JPEG, PNG, TIFF.")
+    except (UnidentifiedImageError, OSError, SyntaxError, PILImage.DecompressionBombError) as exc:
+        raise APIError(415, "File is not a valid image. Allowed types: JPEG, PNG, TIFF.") from exc
 
     if fmt not in ALLOWED_FORMATS:
         raise APIError(415, f"Unsupported image format '{fmt}'. Allowed types: JPEG, PNG, TIFF.")

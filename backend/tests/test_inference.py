@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 import pytest
 import torch
+from conftest import image_bytes
 from PIL import Image as PILImage
 
 from app.ai.arch import build_model
@@ -17,7 +18,6 @@ from app.ai.engine import CellResult, InferenceEngine
 from app.ai.segmentation import Cell, segment_cells
 from app.core.config import settings
 from app.services import model_service
-from conftest import image_bytes
 
 CLASSES = ["normal", "low_grade", "high_grade"]
 

@@ -1,6 +1,7 @@
+from conftest import image_bytes
+
 from app.database import SessionLocal
 from app.models import Analysis, AnalysisResult, AnalysisStatus, FindingLabel
-from conftest import image_bytes
 
 
 def _setup(client, h):

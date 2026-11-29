@@ -1,0 +1,77 @@
+# Model card: CerviVal cell classifier
+
+> Fill in the **Results** section from `ml/reports/metrics.json` and `baseline_metrics.json` after
+> training. Do not report numbers that were not produced by `ml/train.py` on the held-out test set.
+
+## Model details
+| | |
+|---|---|
+| Name / version | `efficientnet_b0-v1.0.0` (name and version are stored in the checkpoint and shown in the UI and PDF) |
+| Architecture | EfficientNet-B0, ImageNet-pretrained, new 3-class head (ResNet-50 and MobileNetV3-Small configurable) |
+| Input | 224×224 RGB single-cell crop, ImageNet normalisation |
+| Output | Temperature-scaled probabilities for `normal`, `low_grade`, `high_grade` |
+| Training code | `ml/train.py` with `ml/configs/train.yaml` (seed 42) |
+| Integrity | SHA-256 of the checkpoint is recorded in `ml/models/<name>.json`; the backend refuses a model whose hash does not match `MODEL_SHA256` |
+| Developers | CerviVal B.Tech project team, New Horizon College of Engineering |
+
+## Intended use
+- **Primary use:** research and education; demonstrating an AI-assisted review workflow.
+- **Users:** students, researchers, and clinicians evaluating the prototype.
+- **Out of scope:** diagnosis, treatment decisions, screening programmes, any use without expert review,
+  liquid-based cytology or whole-slide images (not represented in training data), cancer staging.
+
+## System behaviour
+1. **Segmentation:** images up to 512 px on the longest side are treated as one cell; larger fields are
+   segmented with Otsu thresholding, morphology and distance-transform watershed (OpenCV).
+2. **Per-cell classification:** each padded square crop is classified; probabilities are divided by the
+   learned temperature before softmax.
+3. **Uncertainty:** a cell whose top probability is below `uncertainty_threshold` (0.6) is `inconclusive`.
+4. **Image-level finding (severity first):** `high_grade` if any confident high-grade cell, else
+   `low_grade` if any confident low-grade cell, else `normal` only if *every* cell is confidently
+   normal, otherwise `inconclusive`. This deliberately prefers sending images for review over
+   missing an abnormal cell.
+5. **Explainability:** Grad-CAM on the last convolutional block, pasted back into image coordinates.
+
+## Training data
+Herlev Pap-smear database (2005): 917 single-cell images, 7 expert classes mapped to 3 grades (see
+`ml/data/README.md`). Splits 70/15/15, stratified and grouped, with a leakage assertion. The class
+balance is roughly 26 % normal and 74 % abnormal, which is not representative of screening populations.
+
+## Evaluation
+Metrics are computed once on the held-out test split by `ml/train.py`:
+accuracy, macro and weighted F1, per-class precision / recall (sensitivity) / specificity / F1,
+one-vs-rest ROC-AUC and PR-AUC, Cohen's κ and quadratic-weighted κ, expected calibration error (before
+and after temperature scaling), confusion matrix, and the screening view **abnormal vs normal**:
+sensitivity, specificity, false negatives and false positives.
+
+### Results (fill in after training)
+| Metric | Classical baseline | EfficientNet-B0 |
+|---|---|---|
+| Accuracy | | |
+| Macro F1 | | |
+| Macro ROC-AUC | | |
+| Cohen's κ | | |
+| Abnormal sensitivity | | |
+| Abnormal specificity | | |
+| False negatives (abnormal → normal) | | |
+| ECE (after calibration) | | |
+
+Attach `ml/reports/test_confusion_matrix.png`, `test_roc.png`, `test_reliability.png` and discuss the
+images in `ml/reports/failure_cases/`.
+
+## Ethical considerations and limitations
+- **False negatives are the most harmful error** in screening; report them explicitly, not just accuracy.
+- Small, single-centre dataset; no patient-level identifiers, so cells from one patient may fall in
+  both train and test sets; this may inflate results.
+- Domain shift: stains, microscopes, cameras and preparation methods differ between labs.
+- Inter-observer variability: the ground truth is itself a human judgement; no inter-rater agreement
+  data is available for Herlev.
+- Bias analysis by patient demographics is impossible: the dataset has no demographic metadata.
+  This must be stated as a limitation.
+- Before any clinical use: ethics approval, informed consent for data use, external multi-site
+  validation, prospective evaluation and regulatory review would all be required.
+
+## Recommendations
+Always show confidence and the inconclusive state; keep a human in the loop; monitor the share of
+inconclusive results and of clinician rejections after any model update; retrain and re-evaluate with
+the same splits and seed before replacing a model, and record the new version and checksum.

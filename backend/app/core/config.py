@@ -1,11 +1,10 @@
 """Validated application settings loaded from the environment or backend/.env."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Annotated
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from typing_extensions import Annotated
 
 
 class Settings(BaseSettings):
@@ -25,7 +24,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "CerviVal"
 
     # Database
-    DATABASE_URL: str = "sqlite:///./cervicare_dev.db"
+    DATABASE_URL: str = "sqlite:///./cervival_dev.db"
 
     # Auth
     JWT_SECRET: str = Field(..., min_length=32)
@@ -49,13 +48,13 @@ class Settings(BaseSettings):
 
     # Model
     MODEL_PATH: Path = Path("../ml/models/model.pt")
-    MODEL_SHA256: Optional[str] = None
+    MODEL_SHA256: str | None = None
     # Physical pixel size of your microscope images, shown as a scale bar (Herlev: 0.201)
-    MICRONS_PER_PIXEL: Optional[float] = None
+    MICRONS_PER_PIXEL: float | None = None
 
     # Bootstrap admin (used by `python -m app.seed`)
-    ADMIN_EMAIL: Optional[str] = None
-    ADMIN_PASSWORD: Optional[str] = None
+    ADMIN_EMAIL: str | None = None
+    ADMIN_PASSWORD: str | None = None
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

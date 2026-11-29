@@ -7,7 +7,7 @@ import hashlib
 import io
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any
 
 import bcrypt
 import jwt
@@ -35,7 +35,7 @@ def verify_password(password: str, hashed: str) -> bool:
 
 
 # ---------- JWT ----------
-def create_token(subject: int | str, token_type: str, minutes: int, extra: Optional[dict] = None) -> str:
+def create_token(subject: int | str, token_type: str, minutes: int, extra: dict | None = None) -> str:
     now = datetime.now(timezone.utc)
     claims: dict[str, Any] = {
         "sub": str(subject),
@@ -52,7 +52,7 @@ def create_access_token(user_id: int, role: str) -> str:
     return create_token(user_id, ACCESS, settings.ACCESS_TOKEN_MINUTES, {"role": role})
 
 
-def decode_token(token: str, expected_type: str) -> Optional[dict]:
+def decode_token(token: str, expected_type: str) -> dict | None:
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
     except jwt.PyJWTError:

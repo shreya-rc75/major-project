@@ -1,6 +1,5 @@
 """Shared FastAPI dependencies: current user, role checks, audit logging."""
 
-from typing import Optional
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -15,7 +14,7 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
     if creds is None:
@@ -46,7 +45,7 @@ can_review = require_roles(Role.ADMIN, Role.CLINICIAN)
 admin_only = require_roles(Role.ADMIN)
 
 
-def client_ip(request: Optional[Request]) -> Optional[str]:
+def client_ip(request: Request | None) -> str | None:
     if request is None or request.client is None:
         return None
     return request.client.host
@@ -55,12 +54,12 @@ def client_ip(request: Optional[Request]) -> Optional[str]:
 def audit(
     db: Session,
     action: str,
-    user: Optional[User] = None,
-    entity_type: Optional[str] = None,
-    entity_id: Optional[object] = None,
-    request: Optional[Request] = None,
-    details: Optional[dict] = None,
-    user_id: Optional[int] = None,
+    user: User | None = None,
+    entity_type: str | None = None,
+    entity_id: object | None = None,
+    request: Request | None = None,
+    details: dict | None = None,
+    user_id: int | None = None,
 ) -> None:
     """Record an audit event. Caller is responsible for commit."""
     db.add(
