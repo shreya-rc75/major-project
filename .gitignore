@@ -40,3 +40,12 @@ ml/models/*.pth
 *.njsproj
 *.sln
 *.sw?
+
+# ML data and generated outputs
+ml/data/raw/
+ml/data/splits/
+ml/reports/
+ml/models/*.json
+.coverage
+htmlcov/
+.pytest_cache/

@@ -1,0 +1,10 @@
+# Training / evaluation (Google Colab already has torch + torchvision)
+torch>=2.4
+torchvision>=0.19
+scikit-learn>=1.5
+pandas>=2.2
+matplotlib>=3.9
+PyYAML>=6.0
+Pillow>=10.4
+numpy>=1.26
+opencv-python-headless>=4.10

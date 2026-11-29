@@ -1,0 +1,67 @@
+# Reproducible training configuration. Change values here, not in code.
+seed: 42
+experiment_name: efficientnet_b0_herlev
+model_version: "1.0.0"
+
+data:
+  # Folder you downloaded the dataset into. Sub-folders are original class names.
+  root: ml/data/raw/herlev
+  splits_dir: ml/data/splits
+  image_extensions: [".bmp", ".jpg", ".jpeg", ".png", ".tif", ".tiff"]
+  # Skip mask / annotation images that ship with some datasets
+  exclude_patterns: ["-d.bmp", "_mask", "-mask"]
+  val_fraction: 0.15
+  test_fraction: 0.15
+  # Regex applied to the file name; first capture group = source-image/group id.
+  # Crops from the same source image stay in the same split (prevents leakage).
+  # SIPaKMeD crops look like 001_02.bmp -> group "001". Herlev has no group id -> null.
+  group_regex: null
+  # Map original folder names (lowercase, substring match) to the 3 target classes.
+  class_map:
+    # Herlev (Jantzen et al., 2005)
+    normal_superficiel: normal
+    normal_intermediate: normal
+    normal_columnar: normal
+    light_dysplastic: low_grade
+    moderate_dysplastic: high_grade
+    severe_dysplastic: high_grade
+    carcinoma_in_situ: high_grade
+    # SIPaKMeD (Plissiti et al., 2018) - uncomment and set root/group_regex to use it
+    # im_superficial-intermediate: normal
+    # im_parabasal: normal
+    # im_metaplastic: normal
+    # im_koilocytotic: low_grade
+    # im_dyskeratotic: high_grade
+
+classes: [normal, low_grade, high_grade]
+
+model:
+  arch: efficientnet_b0      # efficientnet_b0 | resnet50 | mobilenet_v3_small
+  pretrained: true           # ImageNet weights (needs internet, works on Colab)
+  input_size: 224
+
+train:
+  epochs: 40
+  batch_size: 32
+  lr: 0.0003
+  weight_decay: 0.0001
+  label_smoothing: 0.05
+  class_weighted_loss: true
+  early_stopping_patience: 8
+  num_workers: 2
+  amp: true                  # mixed precision on GPU
+
+augment:
+  hflip: true
+  vflip: true
+  rotation_deg: 180          # cells have no canonical orientation
+  color_jitter: [0.2, 0.2, 0.15, 0.03]   # brightness, contrast, saturation, hue
+  blur_prob: 0.2
+
+inference:
+  # Below this calibrated confidence the finding is reported as "inconclusive"
+  uncertainty_threshold: 0.6
+
+output:
+  models_dir: ml/models
+  reports_dir: ml/reports
