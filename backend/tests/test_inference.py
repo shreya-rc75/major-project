@@ -150,3 +150,24 @@ def test_checksum_mismatch_is_unavailable(client, headers, model_file, monkeypat
     aid = _new_analysis(client, h, image_bytes())
     r = client.post(f"/api/analyses/{aid}/run", headers=h)
     assert r.status_code == 503 and "checksum" in r.json()["error"]["details"]["reason"]
+
+
+def test_reports(client, headers, model_file):
+    h = headers["technician"]
+    aid = _new_analysis(client, h, slide_png())
+    assert client.post(f"/api/reports/{aid}", headers=h).status_code == 409  # not run yet
+    client.post(f"/api/analyses/{aid}/run", headers=h)
+    prelim = client.post(f"/api/reports/{aid}", headers=h)
+    assert prelim.status_code == 201 and "PRELIMINARY" in prelim.json()["status"]
+    assert client.post(f"/api/reports/{aid}", headers=headers["viewer"]).status_code == 403
+    client.post(f"/api/analyses/{aid}/review", headers=headers["clinician"],
+                json={"decision": "confirmed", "comments": "Agree with AI finding"})
+    final = client.post(f"/api/reports/{aid}", headers=h).json()
+    assert final["status"] == "CLINICIAN CONFIRMED" and final["patient_name"] == "Asha"
+    pdf = client.get(f"/api/reports/{final['id']}/download", headers=headers["viewer"])
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and len(pdf.content) > 5000
+    from pypdf import PdfReader
+    text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
+    assert final["report_code"] in text and "Agree with AI finding" in text and "requires clinician review" in text
+    lst = client.get("/api/reports?q=asha", headers=h).json()
+    assert lst["total"] == 2

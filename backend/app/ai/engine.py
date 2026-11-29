@@ -169,10 +169,12 @@ def render_overlay(rgb: np.ndarray, results: list[CellResult]) -> np.ndarray:
     return out
 
 
-def render_heatmap(rgb: np.ndarray, heatmap: np.ndarray, alpha: float = 0.45) -> np.ndarray:
+def render_heatmap(rgb: np.ndarray, heatmap: np.ndarray, max_alpha: float = 0.6) -> np.ndarray:
+    """Blend a JET colour map over the image, weighted by attention so low-attention areas stay clear."""
     colored = cv2.applyColorMap((heatmap * 255).astype(np.uint8), cv2.COLORMAP_JET)
-    colored = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)
-    return (rgb * (1 - alpha) + colored * alpha).astype(np.uint8)
+    colored = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)
+    alpha = (np.clip(heatmap, 0, 1) * max_alpha)[..., None]
+    return (rgb.astype(np.float32) * (1 - alpha) + colored * alpha).astype(np.uint8)
 
 
 def visualization_payload(rgb: np.ndarray, results: list[CellResult], model_version: str,

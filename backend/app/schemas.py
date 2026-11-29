@@ -253,3 +253,14 @@ class DashboardStats(BaseModel):
     findings_by_label: dict[str, int]
     awaiting_review: int
     recent_analyses: list[AnalysisSummary]
+
+
+class ReportOut(ORM):
+    id: int
+    analysis_id: int
+    report_code: str
+    status: str
+    created_at: datetime
+    patient_code: Optional[str] = None
+    patient_name: Optional[str] = None
+    overall_label: Optional[FindingLabel] = None
