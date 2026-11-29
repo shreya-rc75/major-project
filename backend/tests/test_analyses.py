@@ -62,7 +62,7 @@ def test_unsupported_format_rejected(client, headers):
 def test_tiny_and_oversized_rejected(client, headers, monkeypatch):
     h = headers["technician"]
     _, a = _setup(client, h)
-    assert _upload(client, h, a["id"], image_bytes(size=(100, 100))).status_code == 422
+    assert _upload(client, h, a["id"], image_bytes(size=(40, 40))).status_code == 422
     from app.core.config import settings
     monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 1)
     assert _upload(client, h, a["id"], image_bytes(size=(800, 800))).status_code == 413

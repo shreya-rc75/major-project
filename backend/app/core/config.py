@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # Model
     MODEL_PATH: Path = Path("../ml/models/model.pt")
     MODEL_SHA256: Optional[str] = None
+    # Physical pixel size of your microscope images, shown as a scale bar (Herlev: 0.201)
+    MICRONS_PER_PIXEL: Optional[float] = None
 
     # Bootstrap admin (used by `python -m app.seed`)
     ADMIN_EMAIL: Optional[str] = None
@@ -61,6 +63,11 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("MICRONS_PER_PIXEL", mode="before")
+    @classmethod
+    def empty_float(cls, value):
+        return None if value in ("", None) else value
 
     @field_validator("MODEL_SHA256", mode="before")
     @classmethod

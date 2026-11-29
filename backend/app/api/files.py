@@ -27,3 +27,20 @@ def get_image(image_id: int, request: Request, user: User = Depends(get_current_
           details={"image_id": image.id})
     db.commit()
     return FileResponse(path, media_type=image.mime_type, headers={"Cache-Control": "private, no-store"})
+
+
+DERIVED = {"overlay": "overlay_path", "heatmap": "heatmap_path"}
+
+
+@router.get("/analyses/{analysis_id}/{kind}")
+def get_derived(analysis_id: int, kind: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if kind not in DERIVED:
+        raise APIError(404, "Unknown file type")
+    analysis = db.get(Analysis, analysis_id)
+    if not analysis or analysis.is_deleted or not analysis.result:
+        raise APIError(404, "File not found")
+    rel = getattr(analysis.result, DERIVED[kind])
+    path = resolve_stored(rel) if rel else None
+    if not path or not path.is_file():
+        raise APIError(404, "File not found")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store"})

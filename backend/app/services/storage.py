@@ -29,7 +29,7 @@ ALLOWED_FORMATS = {
     "PNG": ("image/png", "png"),
     "TIFF": ("image/tiff", "tif"),
 }
-MIN_SIDE_PX = 224
+MIN_SIDE_PX = 64  # single-cell crops (e.g. Herlev) can be ~100 px
 MAX_PIXELS = 80_000_000  # guard against decompression bombs
 BLUR_THRESHOLD = 60.0  # variance of Laplacian below this = likely blurry
 DARK_THRESHOLD = 40.0

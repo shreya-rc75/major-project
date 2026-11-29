@@ -1,0 +1,5 @@
+# Needed to RUN the trained model inside the backend.
+# CPU-only build (much smaller download):
+#   pip install -r requirements-ml.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+torchvision>=0.19

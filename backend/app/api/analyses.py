@@ -1,8 +1,9 @@
 """Analysis lifecycle: create → upload image → run model → result → clinician review."""
 
+import json
 from datetime import date, datetime, time, timezone
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -14,6 +15,7 @@ from app.models import (
     Analysis,
     AnalysisStatus,
     AuditEvent,
+    FindingLabel,
     Image,
     Patient,
     ReviewDecision,
@@ -32,7 +34,7 @@ from app.schemas import (
     ReviewOut,
     UploadOut,
 )
-from app.services import model_service, storage
+from app.services import analysis_runner, model_service, storage
 from app.services.serializers import analysis_detail, analysis_summary
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
@@ -45,6 +47,8 @@ def get_analysis_or_404(db: Session, analysis_id: int) -> Analysis:
             selectinload(Analysis.patient),
             selectinload(Analysis.images),
             selectinload(Analysis.result),
+            selectinload(Analysis.detections),
+            selectinload(Analysis.model_runs),
             selectinload(Analysis.reviews).selectinload(ReviewDecision.reviewer),
         )
         .filter(Analysis.id == analysis_id, Analysis.is_deleted.is_(False))
@@ -167,32 +171,71 @@ async def upload_image(analysis_id: int, request: Request, file: UploadFile = Fi
 
 
 @router.post("/{analysis_id}/run", status_code=202)
-def run_analysis(analysis_id: int, request: Request, user: User = Depends(can_write_patients),
-                 db: Session = Depends(get_db)):
+def run_analysis(analysis_id: int, request: Request, background: BackgroundTasks,
+                 user: User = Depends(can_write_patients), db: Session = Depends(get_db)):
     analysis = get_analysis_or_404(db, analysis_id)
     if not analysis.images:
         raise APIError(409, "Upload an image before running the analysis")
     if analysis.status == AnalysisStatus.PROCESSING:
         raise APIError(409, "Analysis is already running")
+    if analysis.status == AnalysisStatus.REVIEWED:
+        raise APIError(409, "Analysis has already been reviewed; create a new analysis to re-run")
     model_service.require_model()  # 503 with a clear message until a trained model exists
-    # Inference pipeline is implemented in the model-integration milestone.
-    raise APIError(501, "Inference pipeline not implemented yet (model-integration milestone)")
+    analysis.status = AnalysisStatus.PROCESSING
+    analysis.error_message = None
+    audit(db, "analysis_started", user=user, entity_type="analysis", entity_id=analysis.id, request=request)
+    db.commit()
+    background.add_task(analysis_runner.run_analysis, analysis.id, user.id)
+    return {"analysis_id": analysis.id, "status": AnalysisStatus.PROCESSING}
+
+
+def _result_or_409(analysis: Analysis):
+    if analysis.status not in (AnalysisStatus.COMPLETED, AnalysisStatus.REVIEWED) or not analysis.result:
+        raise APIError(409, f"No result yet (status: {analysis.status.value})")
+    return analysis.result
 
 
 @router.get("/{analysis_id}/result")
 def get_result(analysis_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)):
     analysis = get_analysis_or_404(db, analysis_id)
-    if analysis.status not in (AnalysisStatus.COMPLETED, AnalysisStatus.REVIEWED) or not analysis.result:
-        raise APIError(409, f"No result yet (status: {analysis.status.value})")
-    r = analysis.result
+    r = _result_or_409(analysis)
+    run = analysis.model_runs[-1] if analysis.model_runs else None
+    detections = sorted(analysis.detections, key=lambda d: d.id)
     return {
         "analysis_id": analysis.id,
         "status": analysis.status,
         "overall_label": r.overall_label,
         "overall_confidence": r.overall_confidence,
+        "uncertain": r.overall_label == FindingLabel.INCONCLUSIVE,
         "class_probabilities": r.class_probabilities,
+        "detections": [
+            {"id": i, "label": d.label, "confidence": d.confidence,
+             "bbox": [d.bbox_x, d.bbox_y, d.bbox_w, d.bbox_h]}
+            for i, d in enumerate(detections, 1)
+        ],
+        "cell_counts": {lbl.value: sum(d.label == lbl for d in detections) for lbl in FindingLabel},
+        "images": {
+            "original": f"/api/files/images/{analysis.images[-1].id}" if analysis.images else None,
+            "overlay": f"/api/files/analyses/{analysis.id}/overlay" if r.overlay_path else None,
+            "heatmap": f"/api/files/analyses/{analysis.id}/heatmap" if r.heatmap_path else None,
+        },
+        "model": {"name": run.model_name, "version": run.model_version, "sha256": run.model_sha256,
+                  "inference_ms": run.inference_ms} if run else None,
+        "completed_at": r.created_at,
         "disclaimer": AI_DISCLAIMER,
     }
+
+
+@router.get("/{analysis_id}/visualization")
+def get_visualization(analysis_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    analysis = get_analysis_or_404(db, analysis_id)
+    r = _result_or_409(analysis)
+    if not r.visualization_path:
+        raise APIError(404, "No visualization data for this analysis")
+    path = storage.resolve_stored(r.visualization_path)
+    if not path.is_file():
+        raise APIError(404, "Visualization file missing on server")
+    return json.loads(path.read_text())
 
 
 @router.post("/{analysis_id}/review", response_model=ReviewOut, status_code=201)
