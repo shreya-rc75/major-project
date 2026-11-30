@@ -65,6 +65,14 @@ PDF report → audit history.
 | `deploy/` | nginx config used by the frontend container |
 | `e2e/` | Browser end-to-end workflow test |
 
+## Fastest way to see it: run everything on Google Colab
+
+[**NextCervical_Colab_Demo.ipynb**](https://colab.research.google.com/github/shreya-rc75/major-project/blob/foundation/config-migrations-auth/NextCervical_Colab_Demo.ipynb)
+(open → *Runtime → Change runtime type → T4 GPU* → *Runtime → Run all*). It downloads the team's 10
+whole-slide scans (ASC-H ×4, ASC-US ×6) from Drive, cuts them into images, optionally trains the stage model on
+RIVA (~40 min), starts the website, imports every slide as a demo patient, runs the AI, and prints a public link.
+The link works while the Colab tab stays open.
+
 ## Quick start (local development)
 
 Prerequisites: **Python 3.11–3.13**, **Node.js 20+**, Git.
@@ -181,9 +189,12 @@ Reproduce: `python ml/prepare_data.py && python ml/baseline.py && python ml/trai
 1. Train the stage model on Colab: `ml/colab_riva_stage.ipynb` downloads RIVA from Zenodo
    (DOI 10.5281/zenodo.17288879), checks the annotation format, makes single-cell crops (annotators merged
    by majority vote), splits **by slide/patient**, trains, evaluates and gives you the `.pt` file.
-2. Whole-slide scans (e.g. `ASCH_ASCUS.zip` in the team Drive): the last notebook cell, or
-   `python ml/wsi/tile_wsi.py --slide ASCH_ASCUS.zip --out ml/data/tiles`, cuts the slide into
-   1024×1024 tiles that contain cells.
+2. Whole-slide scans: the team Drive's `ASCH_ASCUS.zip` holds 10 TIFF scans (`ASCH_01–04`, `ASCUS_01–06`,
+   ~250 MB each, slide-level diagnosis in the file name, no cell labels).
+   `python ml/wsi/tile_wsi.py --slide ASCH_ASCUS.zip --out ml/data/tiles` cuts every slide into 1024×1024 tiles
+   that contain cells (macOS `__MACOSX` entries are ignored; huge plain TIFFs are read lazily).
+   After training, `python ml/wsi/evaluate_slides.py --tiles ml/data/tiles --model <model.pt>` compares the
+   predicted stage mix of ASC-H vs ASC-US slides (an exploratory slide-level check).
 3. Load images as demo patients (backend running):
    `python backend/scripts/import_images.py --images ml/data/tiles --email admin@example.com --password <pw> --run`.
    Each slide becomes an anonymised `DEMO-…` patient and each image an analysis.

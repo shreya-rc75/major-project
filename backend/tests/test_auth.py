@@ -128,3 +128,31 @@ def test_weak_password_rejected(client, headers):
     r = client.post("/api/auth/register", headers=headers["admin"],
                     json={"email": "n@example.com", "full_name": "N", "password": "short", "role": "viewer"})
     assert r.status_code == 422
+
+
+def test_serves_built_frontend_when_configured(tmp_path, monkeypatch):
+    """With FRONTEND_DIST set, one process serves the website and the API (Colab demo)."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>NextCervical app</html>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    monkeypatch.setattr(settings, "FRONTEND_DIST", dist)
+    import app.main as main_module
+    fresh = importlib.reload(main_module)
+    try:
+        with TestClient(fresh.app) as c:
+            assert "NextCervical" in c.get("/").text
+            assert "NextCervical" in c.get("/patients/12").text  # SPA deep link
+            assert c.get("/assets/app.js").text == "console.log(1)"
+            assert c.get("/health").json()["status"] == "ok"
+            assert c.get("/api/does-not-exist").status_code == 404
+            assert c.get("/../../etc/passwd").status_code in (200, 404)  # never escapes dist
+            assert "root:" not in c.get("/..%2F..%2Fetc%2Fpasswd").text
+    finally:
+        monkeypatch.setattr(settings, "FRONTEND_DIST", None)
+        importlib.reload(main_module)

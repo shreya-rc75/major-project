@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # Physical pixel size of your microscope images, shown as a scale bar (Herlev: 0.201)
     MICRONS_PER_PIXEL: float | None = None
 
+    # Optional: folder with the built frontend (npm run build -> dist). When set, the API also serves
+    # the website, so the whole app runs as one process (used by the Colab demo notebook).
+    FRONTEND_DIST: Path | None = None
+
     # Bootstrap admin (used by `python -m app.seed`)
     ADMIN_EMAIL: str | None = None
     ADMIN_PASSWORD: str | None = None
@@ -63,7 +67,7 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
-    @field_validator("MICRONS_PER_PIXEL", mode="before")
+    @field_validator("MICRONS_PER_PIXEL", "FRONTEND_DIST", mode="before")
     @classmethod
     def empty_float(cls, value):
         return None if value in ("", None) else value

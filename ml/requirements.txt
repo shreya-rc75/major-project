@@ -13,3 +13,4 @@ opencv-python-headless>=4.10
 openslide-bin>=4.0
 openslide-python>=1.4
 tifffile>=2024.1
+zarr>=2.18

@@ -7,11 +7,14 @@ Database schema is managed by Alembic (`alembic upgrade head`), not create_all()
 import logging
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import analyses, auth, dashboard, files, patients, reports, risk, stage, users
 from app.core.config import settings
@@ -85,6 +88,22 @@ for module in (auth, users, patients, analyses, files, dashboard, reports, risk,
     app.include_router(module.router, prefix=API_PREFIX)
 
 
+def _mount_frontend(dist: Path) -> None:
+    """Serve the built single-page app: real files as-is, every other non-API path -> index.html."""
+    index = dist / "index.html"
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str):
+        if full_path.startswith(("api/", "docs", "redoc", "openapi.json")):
+            raise StarletteHTTPException(status_code=404, detail="Not found")
+        candidate = (dist / full_path).resolve()
+        if full_path and dist.resolve() in candidate.parents and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/health", tags=["system"])
 def health():
     """Liveness: the process is up."""
@@ -107,3 +126,7 @@ def ready():
         return JSONResponse(status_code=503, content=body)
     return body
 
+
+# Registered last so /api, /health, /ready and /docs keep priority over the SPA catch-all.
+if settings.FRONTEND_DIST and (Path(settings.FRONTEND_DIST) / "index.html").is_file():
+    _mount_frontend(Path(settings.FRONTEND_DIST))

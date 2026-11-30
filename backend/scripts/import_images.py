@@ -20,6 +20,8 @@ from pathlib import Path
 import httpx
 
 EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
+DIAGNOSES = {"ASCH": "ASC-H", "ASCUS": "ASC-US", "LSIL": "LSIL", "HSIL": "HSIL", "SCC": "SCC", "NILM": "NILM",
+             "HSIL-LSIL": "HSIL + LSIL"}
 SLIDE_RE = re.compile(r"^(?P<slide>.+?_\d+)_\d+$|^(?P<wsi>.+)_\d+$")
 
 
@@ -65,9 +67,13 @@ def main(argv=None, client: httpx.Client | None = None) -> list[dict]:
         if found and found[0]["patient_code"] == code:
             patient = found[0]
         else:
+            dx = DIAGNOSES.get(slide.split("_")[0].upper())
+            notes = f"Imported from public dataset images (slide {slide}). Not a real patient record."
+            if dx:
+                notes += f"\nReference slide diagnosis from the dataset: {dx} (use it to compare with the AI finding)."
             patient = http.post("/patients", headers=auth, json={
                 "patient_code": code, "full_name": f"Demo patient {slide}", "hpv_status": "unknown",
-                "clinical_notes": f"Imported from public dataset images (slide {slide}). Not a real patient record.",
+                "clinical_notes": notes,
             }).json()
         for img in images[: args.per_patient]:
             a = http.post("/analyses", headers=auth, json={
