@@ -100,3 +100,32 @@ def test_end_to_end_crops_and_slide_grouping(tmp_path):
     assert not groups["train"] & groups["test"] and not groups["train"] & groups["val"]
     assert all(g.split("/")[-1].count("_") == 1 for g in groups["train"])  # slide ids like "HSIL-LSIL_3"
     assert set(dfs["train"]["label"]) <= set(LABELS)
+
+
+REAL = Path(__file__).resolve().parents[2] / "backend" / "tests" / "fixtures" / "riva"
+
+
+def test_real_riva_csv_annotations(tmp_path):
+    """Real RIVA images + raw doctor annotations (percent coordinates, up to 4 annotators, 'CA' = carcinoma)."""
+    import shutil
+
+    raw = tmp_path / "riva"
+    shutil.copytree(REAL, raw)
+    pts = pr.parse_csv(raw / "annotations_sample.csv")
+    assert len(pts) == 76 and all(p["percent"] for p in pts)
+    out = tmp_path / "cells"
+    summary = pr.main(["--riva", str(raw), "--out", str(out)])
+    assert summary["images_with_annotations"] == 2
+    assert 30 <= sum(summary["cells"].values()) <= 60  # 76 marks by several doctors -> unique cells
+    assert summary["mean_annotator_agreement"] > 0.7
+    assert set(summary["cells"]) <= set(LABELS) and "NILM" in summary["cells"]
+
+
+def test_released_consensus_file_uses_1024_scale(tmp_path):
+    """processed.csv style: one row per cell, coordinates on a 1024-px scale."""
+    f = tmp_path / "processed.csv"
+    f.write_text("image_filename,annotator,nucleus_x,nucleus_y,class_annotated,class_bethesda\n"
+                 "LSIL_45_3.png,Annotator 2,1000.5,526.3,ASCUS,ASCUS\nSCC_2_1.png,Annotator 1,512,256,CA,CA\n")
+    pts = pr.parse_csv(f)
+    assert pts[0]["x"] == pytest.approx(1000.5 / 10.24) and pr.normalise_label(pts[1]["label"]) == "SCC"
+    assert pr.choose_annotation_files(tmp_path, None) == [f]

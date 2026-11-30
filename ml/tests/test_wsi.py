@@ -102,7 +102,7 @@ def test_slide_level_evaluation(tmp_path):
     torch.manual_seed(0)
     meta = {"name": "t", "arch": "mobilenet_v3_small", "version": "0", "input_size": 64, "temperature": 1.0,
             "classes": ["NILM", "ASCUS", "LSIL", "ASCH", "HSIL", "SCC"], "mean": [0.5] * 3, "std": [0.25] * 3,
-            "uncertainty_threshold": 0.0, "crop_mode": "nucleus", "crop_size": 96}
+            "uncertainty_threshold": 0.0, "crop_mode": "nucleus", "crop_size": 160}
     torch.save({"state_dict": build_model("mobilenet_v3_small", 6).state_dict(), "meta": meta}, tmp_path / "m.pt")
     tiles = tmp_path / "tiles"
     tiles.mkdir()

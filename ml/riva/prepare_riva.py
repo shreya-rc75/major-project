@@ -6,8 +6,12 @@ Usage (repo root, after unzipping the Zenodo download into ml/data/raw/riva):
     python ml/prepare_data.py --config ml/configs/riva_stage.yaml
     python ml/train.py        --config ml/configs/riva_stage.yaml
 
-The annotation JSON layout is not fully specified in the paper, so this parser accepts:
-  * Label Studio exports (tasks -> annotations -> result -> keypoint/rectangle, % coordinates)
+Annotation formats accepted:
+  * RIVA CSV files (verified against github.com/LIA-DiTella/RIVA): columns image_filename, nucleus_x,
+    nucleus_y, class_bethesda / class_annotated, annotator(_id). Raw files use % coordinates;
+    the released consensus file (processed.csv, 15,949 cells) uses a 1024-px scale.
+    Labels: NILM, INFL, ENDO, "Sin lesion" -> NILM; ASCUS; LSIL; ASCH; HSIL; CA -> SCC.
+  * Label Studio JSON exports (tasks -> annotations -> result -> keypoint/rectangle, % coordinates)
   * plain lists/dicts of points with x/y and a label (pixel coordinates)
   * COCO-style {"images", "annotations" (bbox or keypoints), "categories"}
 Up to four annotators may label the same nucleus: points closer than --merge-radius px are
@@ -35,7 +39,8 @@ ALIASES = {
     "INFLAMMATORY": "NILM", "ENDO": "NILM", "ENDOCERVICAL": "NILM",
     "ASCUS": "ASCUS", "ASC-US": "ASCUS", "ASC_US": "ASCUS",
     "LSIL": "LSIL", "ASCH": "ASCH", "ASC-H": "ASCH", "ASC_H": "ASCH",
-    "HSIL": "HSIL", "SCC": "SCC", "CARCINOMA": "SCC",
+    "HSIL": "HSIL", "SCC": "SCC", "CARCINOMA": "SCC", "CA": "SCC",
+    "SINLESION": "NILM", "SINLESIÓN": "NILM",
 }
 LABEL_KEYS = ("label", "labels", "class", "category", "category_name", "cell_type", "celltype", "type",
               "keypointlabels", "rectanglelabels", "choices", "bethesda")
@@ -148,6 +153,42 @@ def parse_points(obj, default_image: str | None = None) -> list[dict]:
     return out
 
 
+CSV_X = ("nucleus_x", "x", "cx", "center_x")
+CSV_Y = ("nucleus_y", "y", "cy", "center_y")
+CSV_LABEL = ("class_bethesda", "bethesda", "label", "class", "class_annotated", "category")
+CSV_IMAGE = ("image_filename", "image", "filename", "file_name", "image_name", "patch")
+CSV_ANNOTATOR = ("annotator_id", "annotator", "doctor", "user")
+FINAL_HINTS = ("processed", "final", "consensus", "unified_labels", "labels")
+
+
+def parse_csv(path: Path) -> list[dict]:
+    """RIVA-style CSV. Coordinates: <=100 -> percent; otherwise RIVA's 1024-px scale (converted to percent)."""
+    import pandas as pd
+
+    df = pd.read_csv(path)
+    cols = {c.lower().strip(): c for c in df.columns}
+
+    def pick(options):
+        return next((cols[o] for o in options if o in cols), None)
+
+    cx, cy, cl, ci, ca = pick(CSV_X), pick(CSV_Y), pick(CSV_LABEL), pick(CSV_IMAGE), pick(CSV_ANNOTATOR)
+    if not all((cx, cy, cl, ci)):
+        return []
+    df = df.dropna(subset=[cx, cy, cl, ci])
+    scale = 1.0 if max(df[cx].max(), df[cy].max()) <= 100.5 else 10.24  # 1024-px -> percent
+    return [{"image": _stem(r[ci]), "x": float(r[cx]) / scale, "y": float(r[cy]) / scale, "label": r[cl],
+             "percent": True, "annotator": (r[ca] if ca else None)} for _, r in df.iterrows()]
+
+
+def choose_annotation_files(riva: Path, explicit: str | None) -> list[Path]:
+    """Prefer the released consensus file over raw per-annotator files so cells are not counted twice."""
+    if explicit:
+        return [Path(explicit)]
+    files = sorted(p for p in riva.rglob("*") if p.suffix.lower() in (".json", ".csv") and p.name != "summary.json")
+    final = [p for p in files if any(h in p.stem.lower() for h in FINAL_HINTS)]
+    return final[:1] if final else files
+
+
 def merge_cells(points: list[dict], radius: float) -> list[dict]:
     """Greedy clustering of nearby points (same nucleus, several annotators) + majority vote."""
     cells: list[dict] = []
@@ -181,18 +222,27 @@ def crop(img: np.ndarray, x: float, y: float, size: int) -> np.ndarray:
     return src[y0:y0 + size, x0:x0 + size]
 
 
+def load_points(f: Path, images: dict) -> list[dict]:
+    if f.suffix.lower() == ".csv":
+        return parse_csv(f)
+    default = f.stem if f.stem in images else None  # per-image JSON named like the image
+    return parse_points(json.loads(f.read_text()), default)
+
+
 def inspect(riva: Path) -> None:
-    files = sorted(riva.rglob("*.json"))
+    files = sorted(p for p in riva.rglob("*") if p.suffix.lower() in (".json", ".csv"))
     images = [p for p in riva.rglob("*") if p.suffix.lower() in IMAGE_EXTS]
     print(f"{len(images)} images, {len(files)} JSON files under {riva}")
     print("example images:", [p.name for p in images[:5]])
-    for f in files[:3]:
-        data = json.loads(f.read_text())
-        print(f"\n--- {f.relative_to(riva)} ({type(data).__name__}, {len(data)} items)")
-        sample = data[0] if isinstance(data, list) and data else data
-        print(json.dumps(sample, indent=1, default=str)[:1500])
-        pts = parse_points(data)
-        print(f"parsed {len(pts)} points; labels: {Counter(normalise_label(p['label']) for p in pts).most_common()}")
+    print("will use:", [str(p.relative_to(riva)) for p in choose_annotation_files(riva, None)])
+    images = {p.stem: p for p in riva.rglob("*") if p.suffix.lower() in IMAGE_EXTS}
+    for f in files[:4]:
+        print(f"\n--- {f.relative_to(riva)}")
+        print(f.read_text(errors="replace")[:800])
+        pts = load_points(f, images)
+        matched = sum(p["image"] in images for p in pts)
+        print(f"parsed {len(pts)} points ({matched} match an image); "
+              f"labels: {Counter(normalise_label(p['label']) for p in pts).most_common()}")
 
 
 def main(argv=None) -> dict:
@@ -200,7 +250,9 @@ def main(argv=None) -> dict:
     ap.add_argument("--riva", default="ml/data/raw/riva")
     ap.add_argument("--out", default="ml/data/raw/riva_cells")
     ap.add_argument("--crop", type=int, default=160, help="crop size in px around each nucleus (40x)")
-    ap.add_argument("--merge-radius", type=float, default=12.0)
+    ap.add_argument("--merge-radius", type=float, default=12.0,
+                    help="px; points closer than this are one cell (raw multi-annotator files)")
+    ap.add_argument("--annotations", help="use this annotation file instead of auto-detecting")
     ap.add_argument("--inspect", action="store_true")
     args = ap.parse_args(argv)
     riva, out = Path(args.riva), Path(args.out)
@@ -209,10 +261,13 @@ def main(argv=None) -> dict:
         return {}
 
     images = {p.stem: p for p in riva.rglob("*") if p.suffix.lower() in IMAGE_EXTS}
+    files = choose_annotation_files(riva, args.annotations)
+    consensus = len(files) == 1 and any(h in files[0].stem.lower() for h in FINAL_HINTS)
+    radius = 2.0 if consensus else args.merge_radius  # released labels are already one row per cell
+    print("annotation files:", [f.name for f in files], "(consensus labels)" if consensus else "")
     points: list[dict] = []
-    for f in sorted(riva.rglob("*.json")):
-        default = f.stem if f.stem in images else None  # per-image JSON named like the image
-        points += parse_points(json.loads(f.read_text()), default)
+    for f in files:
+        points += load_points(f, images)
     by_image = defaultdict(list)
     for p in points:
         if p["image"] in images:
@@ -230,7 +285,7 @@ def main(argv=None) -> dict:
                 p["x"], p["y"] = p["x"] / 100 * w, p["y"] / 100 * h
         m = SLIDE_RE.match(stem)
         slide = m.group("slide") if m else stem
-        for i, c in enumerate(merge_cells(pts, args.merge_radius)):
+        for i, c in enumerate(merge_cells(pts, radius)):
             if not (0 <= c["x"] < w and 0 <= c["y"] < h):
                 skipped += 1
                 continue

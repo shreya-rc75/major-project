@@ -93,7 +93,9 @@ the same splits and seed before replacing a model, and record the new version an
 | Label consensus | Annotations within 12 px are merged into one cell; label = majority vote, ties go to the more severe category; mean annotator agreement is reported |
 | Splits | Grouped by slide (= patient): no patient's cells appear in more than one split |
 | Imbalance | ASC-US (356) and ASC-H (416) are rare; class-weighted loss is used and per-class sensitivity must be reported |
-| Inference | Nuclei detected with hematoxylin stain unmixing + darkness, two-stage Otsu, distance-map peaks |
+| Inference | Nuclei found by a multi-scale difference-of-Gaussians blob detector on a hematoxylin × darkness map, with non-maximum suppression; a 160 px crop around each is classified |
+| Detector check on real data | On 5 real RIVA images (9 patches published in the RIVA GitHub repo, not part of the released set) with 115 doctor-marked nuclei: **92% of marked nuclei found within 25 px** (the first, threshold-based detector found only 45%). The parameters were tuned on these same images, so treat 92% as optimistic; doctors mark a selection of cells, so extra detections are expected |
+| Annotation format check | The parser was verified against RIVA's real CSV annotations (percent coordinates, 4 annotators, labels incl. `CA` = carcinoma and "Sin lesion"), giving 89.5% mean annotator agreement after merging |
 
 Report from `ml/reports_riva/metrics.json`: per-class sensitivity and specificity, quadratic-weighted κ (the
 classes are ordered), abnormal-vs-NILM false negatives, calibration. Limitations: one hospital, one scanner,

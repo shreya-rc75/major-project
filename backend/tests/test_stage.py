@@ -1,6 +1,7 @@
 """Bethesda stage model: nucleus detection, stage->grade mapping, API, 3D data and PDF."""
 
 import io
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -23,7 +24,7 @@ def make_stage_checkpoint(path, threshold=0.0):
     model = build_model("mobilenet_v3_small", 6)
     meta = {"name": "test-stage", "arch": "mobilenet_v3_small", "version": "2.0.0-test", "classes": STAGES,
             "input_size": 64, "mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225], "temperature": 1.0,
-            "uncertainty_threshold": threshold, "crop_mode": "nucleus", "crop_size": 96}
+            "uncertainty_threshold": threshold, "crop_mode": "nucleus", "crop_size": 160}
     torch.save({"state_dict": model.state_dict(), "meta": meta}, path)
     return path
 
@@ -60,11 +61,39 @@ def test_hematoxylin_highlights_nuclei():
 
 def test_detect_nuclei_finds_each_cell_with_fixed_crops():
     rgb = np.array(PILImage.open(io.BytesIO(riva_like_png(8))).convert("RGB"))
-    cells = detect_nuclei(rgb, 96)
-    assert len(cells) == 8
-    assert all(c.crop_box[2] == 96 for c in cells)
-    centres = sorted((c.crop_box[0] + 48, c.crop_box[1] + 48) for c in cells)
-    assert abs(centres[0][0] - 120) <= 3 and abs(centres[0][1] - 200) <= 3
+    cells = detect_nuclei(rgb, 160)
+    assert len(cells) == 8 and all(c.crop_box[2] == 160 for c in cells)
+    centres = np.array([(c.crop_box[0] + 80, c.crop_box[1] + 80) for c in cells])
+    truth = [(120 + (i % 4) * 250, 200 + (i // 4) * 450) for i in range(8)]
+    for t in truth:  # every painted nucleus is found (within 6 px)
+        assert np.sqrt(((centres - t) ** 2).sum(1)).min() <= 6
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "riva"
+
+
+def test_detect_nuclei_on_real_riva_images():
+    """Real Pap smears: the detector must find most nuclei that cytopathologists marked."""
+    import pandas as pd
+
+    ann = pd.read_csv(FIXTURE / "annotations_sample.csv")
+    found = total = 0
+    for name, rows in ann.groupby("image_filename"):
+        rgb = np.array(PILImage.open(FIXTURE / name).convert("RGB"))
+        h, w = rgb.shape[:2]
+        det = detect_nuclei(rgb, 160)
+        centres = np.array([(c.crop_box[0] + 80, c.crop_box[1] + 80) for c in det])
+        marked = rows[["nucleus_x", "nucleus_y"]].to_numpy() / 100 * [w, h]
+        # several doctors mark the same nucleus: count unique marks (>12 px apart)
+        unique = []
+        for m in marked:
+            if all(np.hypot(*(m - u)) > 12 for u in unique):
+                unique.append(m)
+        for m in unique:
+            total += 1
+            found += np.sqrt(((centres - m) ** 2).sum(1)).min() <= 25
+        assert len(det) < 4 * len(unique) + 40  # not flooding the image with detections
+    assert found / total >= 0.85, f"recall {found}/{total}"
 
 
 def test_stage_to_grade_mapping(tmp_path):
