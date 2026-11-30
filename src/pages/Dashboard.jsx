@@ -5,7 +5,7 @@ import useAsync from "../hooks/useAsync.js";
 import { can, useAuth } from "../context/AuthContext.jsx";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/States.jsx";
 import { LabelBadge, StatusBadge } from "../components/common/Badges.jsx";
-import { LABELS, LABEL_COLORS, STATUS_TEXT, fmtDate, pct } from "../utils/format.js";
+import { LABELS, LABEL_COLORS, RISK_COLORS, RISK_TEXT, STAGES, STAGE_COLORS, STAGE_SHORT, STATUS_TEXT, fmtDate, pct } from "../utils/format.js";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -67,6 +67,49 @@ export default function Dashboard() {
                         <div className="bar" aria-hidden="true">
                           <div style={{ width: `${(n / total) * 100}%`, background: LABEL_COLORS[label] }} />
                         </div>
+                        <strong>{n}</strong>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <section className="two-col">
+            <div className="card">
+              <h2>Lesion stages found (Bethesda)</h2>
+              {Object.keys(data.findings_by_stage || {}).length === 0 ? (
+                <EmptyState title="No staged analyses yet">Stages appear once the RIVA stage model is installed.</EmptyState>
+              ) : (
+                <ul className="bar-list">
+                  {STAGES.map((s) => {
+                    const n = data.findings_by_stage[s] || 0;
+                    const total = Object.values(data.findings_by_stage).reduce((a, b) => a + b, 0);
+                    return (
+                      <li key={s}>
+                        <span>{STAGE_SHORT[s]}</span>
+                        <div className="bar" aria-hidden="true"><div style={{ width: `${(n / total) * 100}%`, background: STAGE_COLORS[s] }} /></div>
+                        <strong>{n}</strong>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            <div className="card">
+              <h2>Patient risk (latest assessment)</h2>
+              {Object.values(data.risk_by_category || {}).every((n) => !n) ? (
+                <EmptyState title="No risk assessments yet">Open a patient and use “New risk assessment”.</EmptyState>
+              ) : (
+                <ul className="bar-list">
+                  {["low", "moderate", "high"].map((k) => {
+                    const n = data.risk_by_category[k] || 0;
+                    const total = Object.values(data.risk_by_category).reduce((a, b) => a + b, 0);
+                    return (
+                      <li key={k}>
+                        <span>{RISK_TEXT[k]} risk</span>
+                        <div className="bar" aria-hidden="true"><div style={{ width: `${(n / total) * 100}%`, background: RISK_COLORS[k] }} /></div>
                         <strong>{n}</strong>
                       </li>
                     );

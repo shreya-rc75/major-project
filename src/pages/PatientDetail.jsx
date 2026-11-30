@@ -7,6 +7,7 @@ import { can, useAuth } from "../context/AuthContext.jsx";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/States.jsx";
 import Modal from "../components/common/Modal.jsx";
 import PatientForm from "../components/PatientForm.jsx";
+import RiskPanel from "../components/risk/RiskPanel.jsx";
 import { AnalysisTable } from "./Dashboard.jsx";
 import { age, fmtDate } from "../utils/format.js";
 
@@ -67,6 +68,8 @@ export default function PatientDetail() {
           )}
         </div>
       </section>
+
+      <RiskPanel patient={p} />
 
       <section className="card">
         <h2>Analysis history</h2>

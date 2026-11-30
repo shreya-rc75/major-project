@@ -1,0 +1,115 @@
+{
+  "dataset": {
+    "name": "UCI Cervical cancer (Risk Factors)",
+    "patients": 858,
+    "positives": 55,
+    "prevalence": 0.0641,
+    "sha256": "8df193ad5c9ff4288fb4c401eef70dcd2cbda404ce7f82ac74c68cfc960ab063"
+  },
+  "validation": "5 x repeated stratified 5-fold cross-validation (out-of-fold), bootstrap 95% CI",
+  "model_comparison": {
+    "logistic_regression": {
+      "roc_auc": 0.585,
+      "roc_auc_95ci": [
+        0.48,
+        0.681
+      ],
+      "pr_auc": 0.118,
+      "pr_auc_95ci": [
+        0.076,
+        0.197
+      ],
+      "brier": 0.0604,
+      "fold_roc_auc_mean_sd": [
+        0.573,
+        0.094
+      ]
+    },
+    "gradient_boosting_depth3": {
+      "roc_auc": 0.668,
+      "roc_auc_95ci": [
+        0.6,
+        0.732
+      ],
+      "pr_auc": 0.126,
+      "pr_auc_95ci": [
+        0.084,
+        0.206
+      ],
+      "brier": 0.0601,
+      "fold_roc_auc_mean_sd": [
+        0.653,
+        0.056
+      ]
+    },
+    "additive_boosted_stumps": {
+      "roc_auc": 0.623,
+      "roc_auc_95ci": [
+        0.552,
+        0.694
+      ],
+      "pr_auc": 0.097,
+      "pr_auc_95ci": [
+        0.069,
+        0.144
+      ],
+      "brier": 0.0601,
+      "fold_roc_auc_mean_sd": [
+        0.623,
+        0.09
+      ]
+    }
+  },
+  "chosen_model": "additive_boosted_stumps",
+  "pr_auc_no_skill_baseline": 0.064,
+  "operating_points": [
+    {
+      "threshold": 0.05,
+      "sensitivity": 0.709,
+      "specificity": 0.484,
+      "flagged_fraction": 0.528,
+      "tp": 39,
+      "fn": 16,
+      "tn": 389,
+      "fp": 414
+    },
+    {
+      "threshold": 0.15,
+      "sensitivity": 0.073,
+      "specificity": 0.958,
+      "flagged_fraction": 0.044,
+      "tp": 4,
+      "fn": 51,
+      "tn": 769,
+      "fp": 34
+    }
+  ],
+  "calibration_quintiles": [
+    {
+      "mean_predicted": 0.0301,
+      "observed": 0.0233,
+      "n": 172
+    },
+    {
+      "mean_predicted": 0.0424,
+      "observed": 0.0409,
+      "n": 171
+    },
+    {
+      "mean_predicted": 0.0522,
+      "observed": 0.1047,
+      "n": 172
+    },
+    {
+      "mean_predicted": 0.0674,
+      "observed": 0.0409,
+      "n": 171
+    },
+    {
+      "mean_predicted": 0.1272,
+      "observed": 0.1105,
+      "n": 172
+    }
+  ],
+  "export_max_abs_difference": 4.6629367034256575e-15
+}

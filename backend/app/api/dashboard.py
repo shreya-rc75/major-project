@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import Analysis, AnalysisResult, AnalysisStatus, Patient, User
+from app.models import Analysis, AnalysisResult, AnalysisStatus, Patient, RiskAssessment, User
 from app.schemas import DashboardStats
 from app.services.serializers import analysis_summary
 
@@ -32,7 +32,19 @@ def stats(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
         .limit(5)
         .all()
     )
+    # Latest risk assessment per patient
+    latest_ids = db.query(func.max(RiskAssessment.id)).group_by(RiskAssessment.patient_id).subquery()
+    by_risk = dict(db.query(RiskAssessment.category, func.count())
+                   .filter(RiskAssessment.id.in_(db.query(latest_ids))).group_by(RiskAssessment.category).all())
+    by_stage = dict(
+        db.query(AnalysisResult.overall_stage, func.count())
+        .join(Analysis, Analysis.id == AnalysisResult.analysis_id)
+        .filter(active, AnalysisResult.overall_stage.isnot(None))
+        .group_by(AnalysisResult.overall_stage).all()
+    )
     return DashboardStats(
+        risk_by_category={k: by_risk.get(k, 0) for k in ("low", "moderate", "high")},
+        findings_by_stage=by_stage,
         total_patients=db.query(func.count(Patient.id)).scalar() or 0,
         total_analyses=sum(by_status.values()),
         analyses_by_status={s.value: by_status.get(s, 0) for s in AnalysisStatus},

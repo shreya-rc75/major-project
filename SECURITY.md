@@ -14,7 +14,7 @@ upload validation, private storage, security headers, dependency audits in CI.
 - [ ] `ENV=production` behind **HTTPS** (secure cookies, HSTS, `/docs` disabled)
 - [ ] `CORS_ORIGINS` limited to your real frontend origin
 - [ ] Encrypted disk/volume for the database and `UPLOAD_DIR`; regular encrypted backups
-      (`docker compose exec db pg_dump -U cervival cervival > backup.sql` plus the `uploads` volume)
+      (`docker compose exec db pg_dump -U nextcervical nextcervical > backup.sql` plus the `uploads` volume)
 - [ ] 2FA enabled for administrator and clinician accounts
 - [ ] Model file checksum pinned with `MODEL_SHA256`
 - [ ] Only de-identified data unless ethics approval and data-protection obligations are in place

@@ -1,4 +1,9 @@
-# Model card: CerviVal cell classifier
+# Model cards: NextCervical
+
+This file covers three models: the **Bethesda lesion-stage** classifier (RIVA), the original
+**grade** classifier (Herlev), and the **risk / future-risk** model (UCI risk factors).
+
+# 1. Image models (cell classifiers)
 
 > Fill in the **Results** section from `ml/reports/metrics.json` and `baseline_metrics.json` after
 > training. Do not report numbers that were not produced by `ml/train.py` on the held-out test set.
@@ -12,7 +17,7 @@
 | Output | Temperature-scaled probabilities for `normal`, `low_grade`, `high_grade` |
 | Training code | `ml/train.py` with `ml/configs/train.yaml` (seed 42) |
 | Integrity | SHA-256 of the checkpoint is recorded in `ml/models/<name>.json`; the backend refuses a model whose hash does not match `MODEL_SHA256` |
-| Developers | CerviVal B.Tech project team, New Horizon College of Engineering |
+| Developers | NextCervical B.Tech project team, New Horizon College of Engineering |
 
 ## Intended use
 - **Primary use:** research and education; demonstrating an AI-assisted review workflow.
@@ -75,3 +80,56 @@ images in `ml/reports/failure_cases/`.
 Always show confidence and the inconclusive state; keep a human in the loop; monitor the share of
 inconclusive results and of clinician rejections after any model update; retrain and re-evaluate with
 the same splits and seed before replacing a model, and record the new version and checksum.
+
+
+## Bethesda lesion-stage model (RIVA)
+
+| | |
+|---|---|
+| Name / version | `efficientnet_b0-v2.0.0` (config `ml/configs/riva_stage.yaml`) |
+| Classes | NILM (incl. inflammatory and endocervical cells), ASC-US, LSIL, ASC-H, HSIL, SCC |
+| Input | 160×160 px crop centred on a nucleus (40×), resized to 224×224 |
+| Training data | RIVA (Pérez Bianchi et al., *Scientific Data* 2025): 959 images, 115 patients, 26,158 annotations of 15,949 cells by up to four cytopathologists |
+| Label consensus | Annotations within 12 px are merged into one cell; label = majority vote, ties go to the more severe category; mean annotator agreement is reported |
+| Splits | Grouped by slide (= patient): no patient's cells appear in more than one split |
+| Imbalance | ASC-US (356) and ASC-H (416) are rare; class-weighted loss is used and per-class sensitivity must be reported |
+| Inference | Nuclei detected with hematoxylin stain unmixing + darkness, two-stage Otsu, distance-map peaks |
+
+Report from `ml/reports_riva/metrics.json`: per-class sensitivity and specificity, quadratic-weighted κ (the
+classes are ordered), abnormal-vs-NILM false negatives, calibration. Limitations: one hospital, one scanner,
+conventional smears only; ASC-US/ASC-H are diagnostically ambiguous categories with low inter-observer
+agreement; results on whole-slide tiles from other labs are untested.
+
+# 2. Risk and future-risk model
+
+| | |
+|---|---|
+| Name / version | `nextcervical-risk-additive-gbm` v1.0.0 (`backend/app/ai/risk_model.json`) |
+| Data | UCI "Cervical cancer (Risk Factors)", 858 patients from Hospital Universitario de Caracas, 55 positive biopsies (6.4%) |
+| Target | Positive biopsy |
+| Inputs | Age, sexual partners, age at first intercourse, pregnancies, smoking (ever, years, packs/year), hormonal contraceptives (+years), IUD (+years), STI history (+count), previous HPV, previous CIN |
+| Excluded on purpose | Hinselmann, Schiller, cytology (screening test results: they would leak the outcome), overall diagnosis columns, STI time columns (92% missing) |
+| Model | Additive gradient boosting (one-split trees), so log-odds = base + Σ effect(factor). Each effect is exactly that factor's SHAP value |
+| Constraints | Risk cannot fall with more smoking, contraceptive years, STIs, partners, pregnancies or earlier first intercourse; age and IUD are unconstrained |
+| Missing inputs | Population median used; the result lists which inputs were assumed |
+| Future risk | The same patient re-scored at +5 and +10 years, with age and current exposures (smoking, contraceptives, IUD) accumulated. A **model-based "if nothing changes" projection**, not a longitudinal prediction: the data are cross-sectional |
+
+### Validation (5×5 repeated stratified CV, out-of-fold, bootstrap 95% CI)
+| Model | ROC-AUC | PR-AUC | Brier |
+|---|---|---|---|
+| Logistic regression | 0.585 (0.48–0.68) | 0.118 | 0.0604 |
+| Gradient boosting depth 3 | 0.668 (0.60–0.73) | 0.126 | 0.0601 |
+| **Deployed additive, monotonic** | **0.623 (0.55–0.69)** | 0.097 | 0.0601 |
+
+Operating points (deployed): threshold 5% ("moderate") gives sensitivity 0.71, specificity 0.48, 53% of patients
+flagged; threshold 15% ("high") gives sensitivity 0.07, specificity 0.96. Calibration by quintile: predicted 3.0–12.7%
+vs observed 2.3–11.1%. Plots: `ml/risk/reports/`.
+
+### Limitations
+- **Weak predictor**: risk factors alone separate positive from negative biopsies only modestly.
+- **HPV is not learned**: only 18 patients have a recorded HPV diagnosis, so the model gives it no weight, even
+  though HPV causes almost all cervical cancers. The app shows an explicit warning for HPV-positive patients.
+- Single centre (Venezuela), self-reported answers with many "prefer not to say" values, 2017 data.
+- The age effect (bump around 20–22, step up after 45) reflects this sample; HPV prevalence does peak in the
+  early twenties, but the shape is uncertain.
+- Never use it to skip or delay screening; it is a conversation and triage aid only.

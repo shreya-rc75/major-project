@@ -3,20 +3,20 @@
 #   docker compose up --build
 #   docker compose exec backend python -m app.seed    (first admin)
 # App: http://localhost:8080
-name: cervival
+name: nextcervical
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: cervival
-      POSTGRES_USER: cervival
+      POSTGRES_DB: nextcervical
+      POSTGRES_USER: nextcervical
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cervival -d cervival"]
+      test: ["CMD-SHELL", "pg_isready -U nextcervical -d nextcervical"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,7 +32,7 @@ services:
         condition: service_healthy
     environment:
       ENV: ${ENV:-production}
-      DATABASE_URL: postgresql+psycopg2://cervival:${POSTGRES_PASSWORD}@db:5432/cervival
+      DATABASE_URL: postgresql+psycopg2://nextcervical:${POSTGRES_PASSWORD}@db:5432/nextcervical
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}

@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models for CerviVal."""
+"""SQLAlchemy ORM models for NextCervical."""
 
 from __future__ import annotations
 
@@ -188,6 +188,7 @@ class Detection(Base):
     bbox_w: Mapped[float] = mapped_column(Float)
     bbox_h: Mapped[float] = mapped_column(Float)
     contour: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    stage: Mapped[str | None] = mapped_column(String(16), nullable=True)  # Bethesda stage
 
 
 class AnalysisResult(Base):
@@ -198,6 +199,8 @@ class AnalysisResult(Base):
     overall_label: Mapped[FindingLabel] = mapped_column(_enum(FindingLabel))
     overall_confidence: Mapped[float] = mapped_column(Float)
     class_probabilities: Mapped[dict] = mapped_column(JSON)
+    overall_stage: Mapped[str | None] = mapped_column(String(16), nullable=True)  # most severe confident stage
+    stage_probabilities: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     heatmap_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     overlay_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     visualization_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
@@ -241,3 +244,18 @@ class AuditEvent(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class RiskAssessment(Base):
+    __tablename__ = "risk_assessments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), index=True)
+    inputs: Mapped[dict] = mapped_column(JSON)
+    probability: Mapped[float] = mapped_column(Float)
+    category: Mapped[str] = mapped_column(String(16))
+    result: Mapped[dict] = mapped_column(JSON)  # contributions (SHAP), projections, warnings
+    model_name: Mapped[str] = mapped_column(String(128))
+    model_version: Mapped[str] = mapped_column(String(32))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

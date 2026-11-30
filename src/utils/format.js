@@ -65,3 +65,22 @@ export function validateImageFile(file) {
   if (file.size === 0) return "File is empty.";
   return null;
 }
+
+/** Bethesda lesion-stage scale, least to most severe (cell-level cytology, not FIGO cancer stage). */
+export const STAGES = ["NILM", "ASCUS", "LSIL", "ASCH", "HSIL", "SCC"];
+export const STAGE_SHORT = { NILM: "NILM", ASCUS: "ASC-US", LSIL: "LSIL", ASCH: "ASC-H", HSIL: "HSIL", SCC: "SCC" };
+export const STAGE_NAMES = {
+  NILM: "Negative for intraepithelial lesion or malignancy",
+  ASCUS: "Atypical squamous cells of undetermined significance",
+  LSIL: "Low-grade squamous intraepithelial lesion",
+  ASCH: "Atypical squamous cells, cannot exclude HSIL",
+  HSIL: "High-grade squamous intraepithelial lesion",
+  SCC: "Squamous cell carcinoma (suspected)",
+};
+// Ordered (sequential) palette: green -> deep red as severity rises
+export const STAGE_COLORS = {
+  NILM: "#009E73", ASCUS: "#B8A600", LSIL: "#E69F00", ASCH: "#E07000", HSIL: "#C8102E", SCC: "#7A0F3E",
+};
+
+export const RISK_TEXT = { low: "Low", moderate: "Moderate", high: "High" };
+export const RISK_COLORS = { low: "#009E73", moderate: "#E69F00", high: "#C8102E" };

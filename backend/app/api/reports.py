@@ -11,7 +11,7 @@ from app.api.analyses import get_analysis_or_404
 from app.core.errors import APIError
 from app.database import get_db
 from app.deps import audit, can_write_patients, get_current_user
-from app.models import Analysis, AnalysisStatus, Patient, Report, User
+from app.models import Analysis, AnalysisStatus, Patient, Report, RiskAssessment, User
 from app.schemas import Page, ReportOut
 from app.services.report_pdf import build_pdf, report_status
 from app.services.storage import resolve_stored
@@ -35,7 +35,9 @@ def create_report(analysis_id: int, request: Request, user: User = Depends(can_w
         raise APIError(409, "Reports can only be generated for completed analyses")
     code = f"RPT-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(3).upper()}"
     rel = f"reports/{code}.pdf"
-    build_pdf(analysis, code, user.full_name, resolve_stored(rel))
+    latest_risk = (db.query(RiskAssessment).filter(RiskAssessment.patient_id == analysis.patient_id)
+                   .order_by(RiskAssessment.id.desc()).first())
+    build_pdf(analysis, code, user.full_name, resolve_stored(rel), latest_risk)
     rep = Report(analysis_id=analysis.id, report_code=code, pdf_path=rel, status=report_status(analysis),
                  generated_by_id=user.id)
     db.add(rep)

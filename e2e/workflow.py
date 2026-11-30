@@ -73,6 +73,17 @@ async def main():
         await page.wait_for_timeout(500)
         await page.screenshot(path=OUT + "/08-reviewed.png", full_page=True)
 
+        # risk prediction on the patient page
+        await page.get_by_role("link", name="Asha Rao").first.click()
+        await page.get_by_role("button", name="New risk assessment").click()
+        await page.get_by_label("Number of pregnancies").fill("3")
+        await page.get_by_label("Hormonal contraceptives", exact=True).select_option("1")
+        await page.get_by_label("Years on hormonal contraceptives").fill("12")
+        await page.get_by_label("History of sexually transmitted infections").select_option("1")
+        await page.get_by_role("button", name="Calculate risk").click()
+        await expect(page.get_by_text("Future risk (if current exposures continue)")).to_be_visible()
+        await page.locator(".risk-panel").screenshot(path=OUT + "/08b-risk.png")
+
         for path, name in [("/dashboard", "09-dashboard"), ("/patients", "10-patients"), ("/reports", "11-reports"), ("/security", "12-security")]:
             await page.goto(BASE + path)
             await page.wait_for_timeout(800)

@@ -39,6 +39,11 @@ List endpoints return `{"items": [...], "total": 42, "page": 1, "size": 20}`.
 | GET | `/files/images/{id}`, `/files/analyses/{id}/{overlay,heatmap,preview}` | any | Protected images |
 | POST / GET | `/reports/{analysis_id}`, `/reports` | write / any | Generate PDF; list |
 | GET | `/reports/{id}/download` | any | PDF file |
+| GET | `/risk/model` | any | Risk model metadata, validation metrics, input fields |
+| POST | `/predict-risk` | any | Risk factors → current risk, 5/10-year projection, SHAP contributions (not stored) |
+| POST / GET | `/patients/{id}/risk-assessments` | write / any | Store a risk assessment for a patient; history |
+| POST | `/predict-stage` | any | Multipart image → Bethesda stage per cell and overall (not stored; needs a model) |
+| GET | `/generate-3d/{analysis_id}` | any | 3D viewer data (same as `/analyses/{id}/visualization`) |
 | GET | `/health`, `/ready` (no `/api` prefix) | public | Liveness; DB + model readiness |
 
 "write" = admin, clinician or technician.
@@ -65,3 +70,11 @@ curl -s -X POST $API/analyses/$AID/review -H "$AUTH" -H 'Content-Type: applicati
 REP=$(curl -s -X POST $API/reports/$AID -H "$AUTH" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
 curl -s $API/reports/$REP/download -H "$AUTH" -o report.pdf
 ```
+
+## Risk prediction example
+```bash
+curl -s -X POST $API/predict-risk -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"age":42,"pregnancies":3,"smokes":1,"smoking_years":8,"packs_per_year":4,"hormonal_contraceptives":1,"hormonal_contraceptive_years":10,"std_history":0,"hpv_history":1}'
+```
+Returns `probability`, `category` (low/moderate/high), `projections` (5 and 10 years), `contributions`
+(SHAP per factor, sorted by size), `warnings` and model metrics.

@@ -62,7 +62,7 @@ def compute_metrics(y: np.ndarray, probs: np.ndarray, classes: list[str]) -> dic
             "pr_auc": float(average_precision_score(y_bin, probs[:, i])) if has_both else None,
         }
     # Screening view: any abnormality (low or high grade) vs normal.
-    normal_idx = classes.index("normal") if "normal" in classes else 0
+    normal_idx = next((classes.index(n) for n in ("normal", "NILM") if n in classes), 0)
     y_abn = (y != normal_idx).astype(int)
     p_abn = 1 - probs[:, normal_idx]
     pred_abn = (pred != normal_idx).astype(int)

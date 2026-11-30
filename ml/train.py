@@ -178,6 +178,9 @@ def main(argv=None) -> dict:
         "std": IMAGENET_STD,
         "temperature": temperature,
         "uncertainty_threshold": cfg["inference"]["uncertainty_threshold"],
+        # How the backend should find cells: whole-cell segmentation or fixed crops around nuclei
+        "crop_mode": cfg["inference"].get("crop_mode", "cell"),
+        "crop_size": cfg["inference"].get("crop_size"),
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "dataset": json.loads((splits / "summary.json").read_text()) if (splits / "summary.json").exists() else None,
         "test_metrics": {k: metrics[k] for k in ("accuracy", "macro_f1", "macro_roc_auc", "cohen_kappa",

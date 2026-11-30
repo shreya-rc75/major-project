@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api import analyses, auth, dashboard, files, patients, reports, users
+from app.api import analyses, auth, dashboard, files, patients, reports, risk, stage, users
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.ratelimit import limiter
@@ -21,7 +21,7 @@ from app.database import engine
 from app.services import model_service, storage
 
 logging.basicConfig(level=settings.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger("cervival")
+logger = logging.getLogger("nextcervical")
 
 API_PREFIX = "/api"
 
@@ -81,7 +81,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for module in (auth, users, patients, analyses, files, dashboard, reports):
+for module in (auth, users, patients, analyses, files, dashboard, reports, risk, stage):
     app.include_router(module.router, prefix=API_PREFIX)
 
 

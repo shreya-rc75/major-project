@@ -94,12 +94,12 @@ def assess_quality(rgb: np.ndarray) -> tuple[dict, list[str]]:
     return quality, warnings
 
 
-def save_upload(data: bytes, analysis_id: int) -> StoredImage:
+def _open_checked(data: bytes) -> tuple[str, np.ndarray]:
+    """Size, content-type and pixel-limit checks shared by uploads and stateless prediction."""
     if not data:
         raise APIError(400, "Uploaded file is empty")
     if len(data) > settings.max_upload_bytes:
         raise APIError(413, f"File exceeds the {settings.MAX_UPLOAD_MB} MB limit")
-
     PILImage.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         with PILImage.open(io.BytesIO(data)) as probe:
@@ -116,7 +116,17 @@ def save_upload(data: bytes, analysis_id: int) -> StoredImage:
     height, width = rgb.shape[:2]
     if min(width, height) < MIN_SIDE_PX:
         raise APIError(422, f"Image is too small ({width}x{height}); minimum side is {MIN_SIDE_PX}px")
+    return fmt, rgb
 
+
+def validate_image_bytes(data: bytes) -> io.BytesIO:
+    _open_checked(data)
+    return io.BytesIO(data)
+
+
+def save_upload(data: bytes, analysis_id: int) -> StoredImage:
+    fmt, rgb = _open_checked(data)
+    height, width = rgb.shape[:2]
     mime, ext = ALLOWED_FORMATS[fmt]
     relative = f"{analysis_id}/{uuid.uuid4().hex}.{ext}"
     target = upload_root() / relative

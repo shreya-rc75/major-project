@@ -1,5 +1,5 @@
 /**
- * API client for the CerviVal backend.
+ * API client for the NextCervical backend.
  * - Access token lives in memory only (not localStorage) to limit XSS exposure.
  * - The refresh token is an httpOnly cookie; on a 401 we try one silent refresh.
  * - Backend errors {"error": {code, message, details}} become ApiError instances.
@@ -173,6 +173,13 @@ const api = {
   getVisualization: (id) => request(`/analyses/${id}/visualization`),
   reviewAnalysis: (id, data) => request(`/analyses/${id}/review`, { method: "POST", body: data }),
   getAudit: (id) => request(`/analyses/${id}/audit`),
+
+  // risk prediction
+  riskModel: () => request("/risk/model"),
+  predictRisk: (inputs) => request("/predict-risk", { method: "POST", body: inputs }),
+  createRiskAssessment: (patientId, inputs) =>
+    request(`/patients/${patientId}/risk-assessments`, { method: "POST", body: inputs }),
+  listRiskAssessments: (patientId) => request(`/patients/${patientId}/risk-assessments`),
 
   // reports
   listReports: (params) => request(`/reports${qs(params)}`),

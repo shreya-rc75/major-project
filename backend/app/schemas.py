@@ -253,6 +253,8 @@ class DashboardStats(BaseModel):
     findings_by_label: dict[str, int]
     awaiting_review: int
     recent_analyses: list[AnalysisSummary]
+    risk_by_category: dict[str, int] = {}
+    findings_by_stage: dict[str, int] = {}
 
 
 class ReportOut(ORM):
@@ -264,3 +266,45 @@ class ReportOut(ORM):
     patient_code: str | None = None
     patient_name: str | None = None
     overall_label: FindingLabel | None = None
+
+
+# ---------------- Risk assessment ----------------
+class RiskInput(BaseModel):
+    """Clinical risk factors. Leave a field empty if unknown (population median is used)."""
+
+    age: float = Field(ge=10, le=100)
+    sexual_partners: float | None = Field(default=None, ge=0, le=100)
+    first_intercourse_age: float | None = Field(default=None, ge=8, le=60)
+    pregnancies: float | None = Field(default=None, ge=0, le=20)
+    smokes: int | None = Field(default=None, ge=0, le=1)
+    smoking_years: float | None = Field(default=None, ge=0, le=80)
+    packs_per_year: float | None = Field(default=None, ge=0, le=100)
+    hormonal_contraceptives: int | None = Field(default=None, ge=0, le=1)
+    hormonal_contraceptive_years: float | None = Field(default=None, ge=0, le=50)
+    iud: int | None = Field(default=None, ge=0, le=1)
+    iud_years: float | None = Field(default=None, ge=0, le=50)
+    std_history: int | None = Field(default=None, ge=0, le=1)
+    std_count: float | None = Field(default=None, ge=0, le=20)
+    hpv_history: int | None = Field(default=None, ge=0, le=1)
+    cin_history: int | None = Field(default=None, ge=0, le=1)
+
+    @field_validator("first_intercourse_age")
+    @classmethod
+    def first_before_age(cls, v, info):
+        age = info.data.get("age")
+        if v is not None and age is not None and v > age:
+            raise ValueError("Age at first intercourse cannot be greater than current age")
+        return v
+
+
+class RiskAssessmentOut(ORM):
+    id: int
+    patient_id: int
+    inputs: dict
+    probability: float
+    category: str
+    result: dict
+    model_name: str
+    model_version: str
+    created_by_id: int | None = None
+    created_at: datetime

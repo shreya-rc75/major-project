@@ -70,13 +70,14 @@ def run_analysis(analysis_id: int, user_id: int | None = None) -> None:
             for r in cells:
                 x, y, w, h = r.cell.bbox
                 db.add(Detection(analysis_id=analysis.id, label=FindingLabel(r.label), confidence=r.confidence,
-                                 bbox_x=x, bbox_y=y, bbox_w=w, bbox_h=h,
+                                 bbox_x=x, bbox_y=y, bbox_w=w, bbox_h=h, stage=r.stage,
                                  contour=r.cell.contour[:: max(1, len(r.cell.contour) // 200)].tolist()))
             db.add(AnalysisResult(
                 analysis_id=analysis.id,
                 overall_label=FindingLabel(out["overall_label"]),
                 overall_confidence=out["overall_confidence"],
                 class_probabilities=out["class_probabilities"],
+                overall_stage=out.get("overall_stage"), stage_probabilities=out.get("stage_probabilities"),
                 heatmap_path=heatmap, overlay_path=overlay, visualization_path=vis_rel,
             ))
             db.add(ModelRun(analysis_id=analysis.id, model_name=engine.name, model_version=engine.version,
@@ -86,7 +87,8 @@ def run_analysis(analysis_id: int, user_id: int | None = None) -> None:
             analysis.error_message = None
             db.add(AuditEvent(user_id=user_id, action="analysis_completed", entity_type="analysis",
                               entity_id=str(analysis.id),
-                              details={"label": out["overall_label"], "cells": len(cells),
+                              details={"label": out["overall_label"], "stage": out.get("overall_stage"),
+                                       "cells": len(cells),
                                        "model": f"{engine.name} v{engine.version}"}))
             db.commit()
         except Exception as exc:  # store the failure so the UI can show it

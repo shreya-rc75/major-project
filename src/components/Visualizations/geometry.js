@@ -1,4 +1,19 @@
 /** Shared helpers for the 2D/3D viewers. Image pixels (x, y) map to a plane of width 1. */
+import { LABEL_COLORS, STAGE_COLORS } from "../../utils/format.js";
+
+/** Cell colour: by Bethesda stage when available and requested, otherwise by grade. */
+export function colorOf(cell, colorBy) {
+  if (colorBy === "stage" && cell.stage && cell.label !== "inconclusive") return STAGE_COLORS[cell.stage];
+  return LABEL_COLORS[cell.label];
+}
+
+/** World position of a cell centre in the 3D scene (plane group is rotated -90° about X). */
+export function cellWorldPosition(cell, image, elevationGrid, elevation) {
+  const [cx, cy] = centroid(cell.contour);
+  const [px, py] = toPlane(cx, cy, image.width, image.height);
+  const z = sampleElevation(elevationGrid, cx, cy, image.width, image.height) * elevation;
+  return [px, z, -py];
+}
 
 export const ABNORMAL = new Set(["low_grade", "high_grade"]);
 

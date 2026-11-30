@@ -2,8 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { LABEL_COLORS } from "../../utils/format.js";
-import { isVisible, resampleGrid, sampleElevation, toPlane } from "./geometry.js";
+import { cellWorldPosition, colorOf, isVisible, resampleGrid, sampleElevation, toPlane } from "./geometry.js";
 
 const INITIAL_CAMERA = [0, 0.9, 0.95];
 
@@ -41,7 +40,7 @@ function Surface({ grid, aspect, elevation, textureUrl }) {
   );
 }
 
-function CellMesh({ cell, image, grid, elevation, opacity, selected, onSelect }) {
+function CellMesh({ cell, image, grid, elevation, opacity, selected, onSelect, colorBy }) {
   const { width, height } = image;
   const geometry = useMemo(() => {
     const shape = new THREE.Shape(cell.contour.map(([x, y]) => new THREE.Vector2(...toPlane(x, y, width, height))));
@@ -56,7 +55,7 @@ function CellMesh({ cell, image, grid, elevation, opacity, selected, onSelect })
   return (
     <mesh geometry={geometry} position={[0, 0, z]}
       onClick={(e) => { e.stopPropagation(); onSelect(selected ? null : cell.id); }}>
-      <meshStandardMaterial color={LABEL_COLORS[cell.label]} transparent opacity={selected ? 1 : opacity}
+      <meshStandardMaterial color={colorOf(cell, colorBy)} transparent opacity={selected ? 1 : opacity}
         emissive={selected ? "#ffffff" : "#000000"} emissiveIntensity={selected ? 0.25 : 0} />
     </mesh>
   );
@@ -109,7 +108,16 @@ const CellSurface3D = forwardRef(function CellSurface3D(
     ctl.target.set(0, 0, 0);
     ctl.update();
   };
-  useImperativeHandle(ref, () => ({ reset }));
+  const focus = (cellId) => {
+    const ctl = controlsRef.current;
+    const cell = data.cells.find((c) => c.id === cellId);
+    if (!ctl || !cell) return;
+    const [x, y, z] = cellWorldPosition(cell, data.image, fullGrid, settings.elevation);
+    ctl.target.set(x, y, z);
+    ctl.object.position.set(x, y + 0.22, z + 0.22); // close-up from above at 45°
+    ctl.update();
+  };
+  useImperativeHandle(ref, () => ({ reset, focus }));
 
   return (
     <div ref={containerRef} className="canvas-3d" tabIndex={0}
@@ -123,7 +131,7 @@ const CellSurface3D = forwardRef(function CellSurface3D(
           <Surface grid={grid} aspect={aspect} elevation={settings.elevation} textureUrl={textureUrl} />
           {data.cells.filter((c) => isVisible(c, settings)).map((c) => (
             <CellMesh key={c.id} cell={c} image={data.image} grid={fullGrid} elevation={settings.elevation}
-              opacity={settings.opacity} selected={c.id === selectedId} onSelect={onSelect} />
+              opacity={settings.opacity} selected={c.id === selectedId} onSelect={onSelect} colorBy={settings.colorBy} />
           ))}
         </group>
         <OrbitControls ref={controlsRef} makeDefault enableDamping maxPolarAngle={Math.PI / 2 - 0.05}

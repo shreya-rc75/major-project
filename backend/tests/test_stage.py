@@ -1,0 +1,124 @@
+"""Bethesda stage model: nucleus detection, stage->grade mapping, API, 3D data and PDF."""
+
+import io
+
+import cv2
+import numpy as np
+import pytest
+import torch
+from conftest import image_bytes
+from PIL import Image as PILImage
+
+from app.ai.arch import build_model
+from app.ai.engine import InferenceEngine
+from app.ai.segmentation import Cell, detect_nuclei, hematoxylin
+from app.core.config import settings
+from app.services import model_service
+
+STAGES = ["NILM", "ASCUS", "LSIL", "ASCH", "HSIL", "SCC"]
+
+
+def make_stage_checkpoint(path, threshold=0.0):
+    torch.manual_seed(1)
+    model = build_model("mobilenet_v3_small", 6)
+    meta = {"name": "test-stage", "arch": "mobilenet_v3_small", "version": "2.0.0-test", "classes": STAGES,
+            "input_size": 64, "mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225], "temperature": 1.0,
+            "uncertainty_threshold": threshold, "crop_mode": "nucleus", "crop_size": 96}
+    torch.save({"state_dict": model.state_dict(), "meta": meta}, path)
+    return path
+
+
+def riva_like_png(n=8) -> bytes:
+    """1024x1024 conventional-smear-like field: pink/blue cytoplasm, dark purple nuclei."""
+    img = np.full((1024, 1024, 3), 232, np.uint8)
+    rng = np.random.default_rng(5)
+    for i in range(n):
+        c = (120 + (i % 4) * 250, 200 + (i // 4) * 450)
+        cv2.circle(img, c, 70, [(200, 150, 190), (170, 200, 205)][i % 2], -1)
+        cv2.circle(img, c, int(rng.integers(12, 26)), (70, 35, 115), -1)
+    buf = io.BytesIO()
+    PILImage.fromarray(img).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def stage_model(tmp_path, monkeypatch):
+    path = make_stage_checkpoint(tmp_path / "stage.pt")
+    monkeypatch.setattr(settings, "MODEL_PATH", path)
+    monkeypatch.setattr(settings, "MODEL_SHA256", None)
+    model_service.reset_cache()
+    yield path
+    model_service.reset_cache()
+
+
+def test_hematoxylin_highlights_nuclei():
+    rgb = np.array(PILImage.open(io.BytesIO(riva_like_png())).convert("RGB"))
+    h = hematoxylin(rgb)
+    assert h[200, 120] > h[200, 120 + 50] > -1  # nucleus centre darker in H than cytoplasm
+    assert h[200, 120] > h[10, 10]
+
+
+def test_detect_nuclei_finds_each_cell_with_fixed_crops():
+    rgb = np.array(PILImage.open(io.BytesIO(riva_like_png(8))).convert("RGB"))
+    cells = detect_nuclei(rgb, 96)
+    assert len(cells) == 8
+    assert all(c.crop_box[2] == 96 for c in cells)
+    centres = sorted((c.crop_box[0] + 48, c.crop_box[1] + 48) for c in cells)
+    assert abs(centres[0][0] - 120) <= 3 and abs(centres[0][1] - 200) <= 3
+
+
+def test_stage_to_grade_mapping(tmp_path):
+    engine = InferenceEngine(make_stage_checkpoint(tmp_path / "s.pt", threshold=0.5))
+    cell = Cell((0, 0, 1, 1), np.zeros((4, 2), np.int32), 1.0)
+    r = engine._cell_result(cell, np.array([0.1, 0.05, 0.05, 0.1, 0.6, 0.1]))
+    assert (r.label, r.stage) == ("high_grade", "HSIL") and r.confidence == pytest.approx(0.8)
+    r = engine._cell_result(cell, np.array([0.3, 0.2, 0.1, 0.15, 0.15, 0.1]))
+    assert r.label == "inconclusive" and r.stage in ("ASCH", "HSIL", "SCC")
+    r = engine._cell_result(cell, np.array([0.7, 0.1, 0.1, 0.05, 0.03, 0.02]))
+    assert (r.label, r.stage) == ("normal", "NILM")
+
+
+def test_overall_stage_is_most_severe_confident(tmp_path):
+    engine = InferenceEngine(make_stage_checkpoint(tmp_path / "s.pt", threshold=0.0))
+    out = engine.analyze(np.array(PILImage.open(io.BytesIO(riva_like_png())).convert("RGB")))
+    assert set(out["stage_probabilities"]) == set(STAGES)
+    assert abs(sum(out["stage_probabilities"].values()) - 1) < 1e-4
+    if out["overall_label"] != "inconclusive":
+        assert out["overall_stage"] in STAGES
+
+
+def test_predict_stage_endpoint(client, headers, stage_model):
+    r = client.post("/api/predict-stage", headers=headers["viewer"],
+                    files={"file": ("f.png", riva_like_png(), "image/png")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["cells"]) == 8 and body["model"]["version"] == "2.0.0-test"
+    assert all(c["stage"] in STAGES for c in body["cells"])
+    bad = client.post("/api/predict-stage", headers=headers["viewer"], files={"file": ("x.png", b"nope", "image/png")})
+    assert bad.status_code == 415
+
+
+def test_predict_stage_without_model(client, headers):
+    model_service.reset_cache()
+    r = client.post("/api/predict-stage", headers=headers["viewer"], files={"file": ("f.png", image_bytes(), "image/png")})
+    assert r.status_code == 503
+
+
+def test_analysis_with_stage_model_end_to_end(client, headers, stage_model):
+    h = headers["technician"]
+    pid = client.post("/api/patients", headers=h, json={"full_name": "Meera"}).json()["id"]
+    client.post(f"/api/patients/{pid}/risk-assessments", headers=h, json={"age": 41, "std_history": 1})
+    aid = client.post("/api/analyses", headers=h, json={"patient_id": pid}).json()["id"]
+    client.post(f"/api/analyses/{aid}/upload", headers=h, files={"file": ("r.png", riva_like_png(), "image/png")})
+    client.post(f"/api/analyses/{aid}/run", headers=h)
+    res = client.get(f"/api/analyses/{aid}/result", headers=h).json()
+    assert set(res["stage_probabilities"]) == set(STAGES) and sum(res["stage_counts"].values()) == 8
+    assert all(d["stage"] in STAGES for d in res["detections"])
+    vis = client.get(f"/api/generate-3d/{aid}", headers=h).json()
+    assert all(c["stage"] in STAGES and c["stage_probabilities"] for c in vis["cells"])
+    client.post(f"/api/analyses/{aid}/review", headers=headers["clinician"], json={"decision": "confirmed"})
+    rep = client.post(f"/api/reports/{aid}", headers=h).json()
+    pdf = client.get(f"/api/reports/{rep['id']}/download", headers=h).content
+    from pypdf import PdfReader
+    text = "".join(pg.extract_text() for pg in PdfReader(io.BytesIO(pdf)).pages)
+    assert "Risk-factor assessment" in text and "Bethesda" in text

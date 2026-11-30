@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, U
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai_constants import STAGE_SCALE
 from app.core.config import settings
 from app.core.errors import APIError
 from app.database import get_db
@@ -208,12 +209,16 @@ def get_result(analysis_id: int, _: User = Depends(get_current_user), db: Sessio
         "overall_confidence": r.overall_confidence,
         "uncertain": r.overall_label == FindingLabel.INCONCLUSIVE,
         "class_probabilities": r.class_probabilities,
+        "overall_stage": r.overall_stage,
+        "stage_probabilities": r.stage_probabilities,
         "detections": [
-            {"id": i, "label": d.label, "confidence": d.confidence,
+            {"id": i, "label": d.label, "stage": d.stage, "confidence": d.confidence,
              "bbox": [d.bbox_x, d.bbox_y, d.bbox_w, d.bbox_h]}
             for i, d in enumerate(detections, 1)
         ],
         "cell_counts": {lbl.value: sum(d.label == lbl for d in detections) for lbl in FindingLabel},
+        "stage_counts": ({s: sum(d.stage == s for d in detections) for s in STAGE_SCALE}
+                         if any(d.stage for d in detections) else None),
         "images": {
             "original": f"/api/files/images/{analysis.images[-1].id}" if analysis.images else None,
             "overlay": f"/api/files/analyses/{analysis.id}/overlay" if r.overlay_path else None,

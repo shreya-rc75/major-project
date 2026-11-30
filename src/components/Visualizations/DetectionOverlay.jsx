@@ -1,5 +1,5 @@
-import { LABEL_COLORS, LABELS, pct } from "../../utils/format.js";
-import { isVisible } from "./geometry.js";
+import { LABELS, STAGE_SHORT, pct } from "../../utils/format.js";
+import { colorOf, isVisible } from "./geometry.js";
 
 /** SVG overlay of cell contours on top of the 2D image (same pixel coordinate system). */
 export default function DetectionOverlay({ data, filters, opacity, selectedId, onSelect }) {
@@ -9,7 +9,7 @@ export default function DetectionOverlay({ data, filters, opacity, selectedId, o
       role="group" aria-label="Detected cells">
       {data.cells.filter((c) => isVisible(c, filters)).map((c) => {
         const selected = c.id === selectedId;
-        const color = LABEL_COLORS[c.label];
+        const color = colorOf(c, filters.colorBy);
         return (
           <polygon
             key={c.id}
@@ -21,11 +21,11 @@ export default function DetectionOverlay({ data, filters, opacity, selectedId, o
             tabIndex={0}
             role="button"
             aria-pressed={selected}
-            aria-label={`Cell ${c.id}: ${LABELS[c.label]}, confidence ${pct(c.confidence)}`}
+            aria-label={`Cell ${c.id}: ${LABELS[c.label]}${c.stage ? ` (${STAGE_SHORT[c.stage]})` : ""}, confidence ${pct(c.confidence)}`}
             onClick={() => onSelect(selected ? null : c.id)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(selected ? null : c.id)}
           >
-            <title>{`Cell ${c.id}: ${LABELS[c.label]} (${pct(c.confidence)})`}</title>
+            <title>{`Cell ${c.id}: ${LABELS[c.label]}${c.stage ? ` · ${STAGE_SHORT[c.stage]}` : ""} (${pct(c.confidence)})`}</title>
           </polygon>
         );
       })}

@@ -11,6 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.ai_constants import STAGE_NAMES
 from app.models import Analysis, ReviewOutcome
 from app.schemas import AI_DISCLAIMER
 from app.services.storage import resolve_stored
@@ -59,7 +60,7 @@ def _img(rel: str | None, max_w: float, max_h: float):
     return img
 
 
-def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path: Path) -> None:
+def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path: Path, latest_risk=None) -> None:
     ss = getSampleStyleSheet()
     small = ParagraphStyle("small", parent=ss["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#475569"))
     h2 = ParagraphStyle("h2", parent=ss["Heading2"], textColor=TEAL, spaceBefore=8, spaceAfter=4)
@@ -84,7 +85,7 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
         return t
 
     story = [
-        Paragraph("<b>CerviVal</b> - Cervical Cytology Analysis Report", ss["Title"]),
+        Paragraph("<b>NextCervical</b> - Cervical Cytology Analysis Report", ss["Title"]),
         Table([[Paragraph(f"<b>{status}</b>", ParagraphStyle(
             "st", parent=body, textColor=colors.white, alignment=1))]],
             colWidths=[170 * mm],
@@ -106,10 +107,14 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
 
     counts = {}
     for d in analysis.detections:
-        counts[d.label.value] = counts.get(d.label.value, 0) + 1
+        key = d.stage or d.label.value
+        counts[key] = counts.get(key, 0) + 1
     probs = ", ".join(f"{k.replace('_', ' ')} {v:.0%}" for k, v in r.class_probabilities.items())
+    stage_row = ([["Lesion stage (Bethesda)", f"{r.overall_stage} - {STAGE_NAMES[r.overall_stage]}"]]
+                 if r.overall_stage else [])
     story.append(grid([
         ["Finding", LABEL_TEXT[r.overall_label.value]],
+        *stage_row,
         ["Confidence", f"{r.overall_confidence:.0%} (calibrated)"
          + ("  - below the confidence threshold, treat as uncertain" if r.overall_label.value == "inconclusive" else "")],
         ["Mean class probabilities", probs],
@@ -143,8 +148,18 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
     else:
         story.append(Paragraph("<b>Not yet reviewed.</b> This preliminary report must not be used for clinical "
                                "decisions until a clinician has reviewed the findings.", body))
-    story += [Spacer(1, 10), Paragraph(f"<b>Disclaimer:</b> {AI_DISCLAIMER} Findings describe cytology grades of "
-                                       "individual cells and do not indicate cancer stage.", small)]
+    risk = latest_risk
+    if risk is not None:
+        proj = ", ".join(f"{p['years']} y: {p['probability']:.0%}" for p in risk.result.get("projections", []))
+        top = [c for c in risk.result.get("contributions", []) if c["effect"] > 0][:3]
+        story += [Paragraph("Risk-factor assessment", h2), grid([
+            ["Estimated current risk", f"{risk.probability:.0%} ({risk.category})"],
+            ["Projected (habits unchanged)", proj or "-"],
+            ["Main factors raising risk", ", ".join(c["label"] for c in top) or "-"],
+            ["Assessed", f"{_fmt(risk.created_at)} - model {risk.model_name} v{risk.model_version}"],
+        ], [45 * mm, 125 * mm]), Paragraph(risk.result.get("disclaimer", ""), small)]
+    story += [Spacer(1, 10), Paragraph(f"<b>Disclaimer:</b> {AI_DISCLAIMER} Lesion stages follow the Bethesda system for "
+                                       "cervical cytology; they are not FIGO cancer stages.", small)]
 
     def footer(canvas, doc):
         canvas.saveState()
@@ -157,5 +172,5 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(str(out_path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
                             topMargin=15 * mm, bottomMargin=18 * mm, title=f"Report {report_code}",
-                            author="CerviVal")
+                            author="NextCervical")
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

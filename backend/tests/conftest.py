@@ -4,7 +4,7 @@ import io
 import os
 import tempfile
 
-_tmp = tempfile.mkdtemp(prefix="cervival-test-")
+_tmp = tempfile.mkdtemp(prefix="nextcervical-test-")
 os.environ.update(
     JWT_SECRET="test-secret-" + "x" * 40,
     DATABASE_URL=f"sqlite:///{_tmp}/test.db",

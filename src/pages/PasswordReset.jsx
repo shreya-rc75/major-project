@@ -20,7 +20,7 @@ export function ForgotPassword() {
   return (
     <div className="auth-page">
       <section className="auth-card">
-        <div className="brand big"><Microscope size={30} aria-hidden="true" /><span>CerviVal</span></div>
+        <div className="brand big"><Microscope size={30} aria-hidden="true" /><span>NextCervical</span></div>
         <h1>Reset password</h1>
         {done ? (
           <>
@@ -64,7 +64,7 @@ export function ResetPassword() {
   return (
     <div className="auth-page">
       <section className="auth-card">
-        <div className="brand big"><Microscope size={30} aria-hidden="true" /><span>CerviVal</span></div>
+        <div className="brand big"><Microscope size={30} aria-hidden="true" /><span>NextCervical</span></div>
         <h1>Choose a new password</h1>
         {!token ? <p className="inline-error">This reset link is missing its token.</p> : done ? (
           <p className="notice">Password updated. You can now sign in.</p>

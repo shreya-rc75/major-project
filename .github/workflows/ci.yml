@@ -41,12 +41,12 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: cervival
-          POSTGRES_PASSWORD: cervival
-          POSTGRES_DB: cervival
+          POSTGRES_USER: nextcervical
+          POSTGRES_PASSWORD: nextcervical
+          POSTGRES_DB: nextcervical
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U cervival" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U nextcervical" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -61,7 +61,7 @@ jobs:
       - name: Migrations on PostgreSQL
         env:
           JWT_SECRET: ci-secret-0123456789abcdef0123456789abcdef
-          DATABASE_URL: postgresql+psycopg2://cervival:cervival@localhost:5432/cervival
+          DATABASE_URL: postgresql+psycopg2://nextcervical:nextcervical@localhost:5432/nextcervical
         run: alembic upgrade head && alembic check && alembic downgrade base
 
   ml:
@@ -128,6 +128,6 @@ jobs:
           docker compose up -d
           for i in $(seq 1 40); do curl -fs http://localhost:8080/health && break; sleep 3; done
           curl -fs http://localhost:8080/health
-          curl -fs http://localhost:8080/ | grep -q CerviVal
+          curl -fs http://localhost:8080/ | grep -q NextCervical
           docker compose logs backend | tail -20
           docker compose down -v

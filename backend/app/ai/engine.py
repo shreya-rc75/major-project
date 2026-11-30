@@ -19,7 +19,8 @@ import numpy as np
 import torch
 
 from app.ai.arch import build_model, gradcam_layer
-from app.ai.segmentation import Cell, segment_cells
+from app.ai.segmentation import Cell, detect_nuclei, segment_cells
+from app.ai_constants import STAGE_SCALE, STAGE_TO_GRADE
 
 SEVERITY = ["high_grade", "low_grade"]  # most severe first
 LABEL_COLORS_RGB = {  # colour-blind-safe (Okabe-Ito)
@@ -34,9 +35,11 @@ BATCH = 32
 @dataclass
 class CellResult:
     cell: Cell
-    label: str
+    label: str  # grade: normal / low_grade / high_grade / inconclusive
     confidence: float
-    probabilities: dict
+    probabilities: dict  # grade probabilities
+    stage: str | None = None  # Bethesda stage (stage models only)
+    stage_probabilities: dict | None = None
 
 
 class InferenceEngine:
@@ -57,6 +60,9 @@ class InferenceEngine:
         self.model.load_state_dict(ckpt["state_dict"])
         self.model.to(self.device).eval()
         self._target = gradcam_layer(self.model, self.meta["arch"])
+        self.crop_mode = self.meta.get("crop_mode", "cell")
+        self.crop_size = int(self.meta.get("crop_size") or 160)
+        self.is_stage_model = set(self.classes) <= set(STAGE_SCALE) and "NILM" in self.classes
 
     @property
     def name(self) -> str:
@@ -70,10 +76,13 @@ class InferenceEngine:
     def _crop(self, rgb: np.ndarray, cell: Cell) -> tuple[np.ndarray, tuple[int, int, int, int]]:
         """Square crop around the cell with 15% padding, edge-replicated at borders."""
         h, w = rgb.shape[:2]
-        x, y, bw, bh = cell.bbox
-        side = int(max(bw, bh) * 1.15) + 2
-        cx, cy = x + bw / 2, y + bh / 2
-        x0, y0 = int(round(cx - side / 2)), int(round(cy - side / 2))
+        if cell.crop_box is not None:
+            x0, y0, side = cell.crop_box
+        else:
+            x, y, bw, bh = cell.bbox
+            side = int(max(bw, bh) * 1.15) + 2
+            cx, cy = x + bw / 2, y + bh / 2
+            x0, y0 = int(round(cx - side / 2)), int(round(cy - side / 2))
         pad = max(0, -x0, -y0, x0 + side - w, y0 + side - h)
         src = cv2.copyMakeBorder(rgb, pad, pad, pad, pad, cv2.BORDER_REPLICATE) if pad else rgb
         crop = src[y0 + pad:y0 + pad + side, x0 + pad:x0 + pad + side]
@@ -113,7 +122,7 @@ class InferenceEngine:
     def analyze(self, rgb: np.ndarray) -> dict:
         t0 = time.perf_counter()
         h, w = rgb.shape[:2]
-        cells = segment_cells(rgb)
+        cells = detect_nuclei(rgb, self.crop_size) if self.crop_mode == "nucleus" else segment_cells(rgb)
         heatmap = np.zeros((h, w), dtype=np.float32)
         results: list[CellResult] = []
 
@@ -122,10 +131,7 @@ class InferenceEngine:
             crops, boxes = zip(*(self._crop(rgb, c) for c in batch), strict=False)
             probs, cams = self._classify_with_cam(self._to_tensor(list(crops)))
             for cell, p, cam, (x0, y0, side, _) in zip(batch, probs, cams, boxes, strict=False):
-                top = int(p.argmax())
-                conf = float(p[top])
-                label = self.classes[top] if conf >= self.threshold else "inconclusive"
-                results.append(CellResult(cell, label, conf, {c: float(v) for c, v in zip(self.classes, p, strict=False)}))
+                results.append(self._cell_result(cell, p))
                 # paste the crop's CAM into the full-size heatmap
                 cam_full = cv2.resize(cam, (side, side), interpolation=cv2.INTER_LINEAR)
                 xa, ya, xb, yb = max(x0, 0), max(y0, 0), min(x0 + side, w), min(y0 + side, h)
@@ -134,15 +140,41 @@ class InferenceEngine:
                     heatmap[ya:yb, xa:xb] = np.maximum(heatmap[ya:yb, xa:xb], region)
 
         overall_label, overall_conf = self._aggregate(results)
-        mean_probs = {c: float(np.mean([r.probabilities[c] for r in results])) for c in self.classes}
+        grade_names = list(results[0].probabilities)
+        mean_probs = {c: float(np.mean([r.probabilities[c] for r in results])) for c in grade_names}
+        overall_stage, stage_probs = None, None
+        if self.is_stage_model:
+            stage_probs = {c: float(np.mean([r.stage_probabilities[c] for r in results])) for c in self.classes}
+            if overall_label != "inconclusive":
+                matching = [r.stage for r in results if r.label == overall_label]
+                overall_stage = max(matching, key=STAGE_SCALE.index) if matching else None
         return {
             "cells": results,
             "overall_label": overall_label,
             "overall_confidence": overall_conf,
             "class_probabilities": mean_probs,
+            "overall_stage": overall_stage,
+            "stage_probabilities": stage_probs,
             "heatmap": heatmap,
             "inference_ms": (time.perf_counter() - t0) * 1000,
         }
+
+    def _cell_result(self, cell: Cell, p: np.ndarray) -> CellResult:
+        if not self.is_stage_model:
+            top = int(p.argmax())
+            conf = float(p[top])
+            label = self.classes[top] if conf >= self.threshold else "inconclusive"
+            return CellResult(cell, label, conf, {c: float(v) for c, v in zip(self.classes, p, strict=False)})
+        stage_probs = {c: float(v) for c, v in zip(self.classes, p, strict=False)}
+        grade_probs = {"normal": 0.0, "low_grade": 0.0, "high_grade": 0.0}
+        for stage, v in stage_probs.items():
+            grade_probs[STAGE_TO_GRADE[stage]] += v
+        grade = max(grade_probs, key=grade_probs.get)
+        conf = grade_probs[grade]
+        # Stage = most likely stage within the chosen grade
+        stage = max((s for s in self.classes if STAGE_TO_GRADE[s] == grade), key=stage_probs.get)
+        label = grade if conf >= self.threshold else "inconclusive"
+        return CellResult(cell, label, conf, grade_probs, stage=stage, stage_probabilities=stage_probs)
 
     def _aggregate(self, results: list[CellResult]) -> tuple[str, float]:
         for grade in SEVERITY:
@@ -195,6 +227,8 @@ def visualization_payload(rgb: np.ndarray, results: list[CellResult], model_vers
         cells.append({
             "id": i,
             "label": r.label,
+            "stage": r.stage,
+            "stage_probabilities": {k: round(v, 4) for k, v in r.stage_probabilities.items()} if r.stage_probabilities else None,
             "confidence": round(r.confidence, 4),
             "probabilities": {k: round(v, 4) for k, v in r.probabilities.items()},
             "bbox": [int(v) for v in r.cell.bbox],

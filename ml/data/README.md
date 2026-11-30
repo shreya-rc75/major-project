@@ -1,4 +1,20 @@
-# Dataset card
+# Dataset cards
+
+## Primary dataset for lesion stage: RIVA (2025)
+
+| | |
+|---|---|
+| Source | Zenodo, DOI 10.5281/zenodo.17288879 (downloaded by `ml/colab_riva_stage.ipynb`); browser: https://beta-digitalpapsdb.exactas.uba.ar |
+| Content | 959 PNG patches, 1024×1024 px, conventional Pap smears scanned at 40× (Grundium Ocus 40), from 115 anonymised patients at Hospital Bernardino Rivadavia, Buenos Aires |
+| Labels | 26,158 nucleus-point annotations of 15,949 cells by up to 4 cytopathologists (Bethesda): SCC 1,586 · HSIL 1,835 · ASC-H 416 · LSIL 3,048 · ASC-US 356 · NILM 9,457 · INFL 8,190 · ENDO 1,270 |
+| File names | `<slide diagnosis>_<slide number>_<patch>.png`, e.g. `HSIL_1_2.png`; slide = patient, used for grouped splits |
+| Citation | P. Pérez Bianchi et al., *Scientific Data* 12, 1991 (2025), doi:10.1038/s41597-025-06280-2 |
+| Terms | The article is CC BY-NC-ND 4.0; check the Zenodo record for the dataset licence before redistribution. Non-commercial academic use. |
+| Whole-slide scans | Full-resolution SVS scans are not public except a few representative files (the team Drive's `ASCH_ASCUS.zip`, ~1 GB). They have **no cell labels**: use them for demos via `ml/wsi/tile_wsi.py`, not for training or evaluation. |
+
+Known limitations: one hospital and scanner; patches were chosen by experts and over-represent lesion cells compared with real slides; ASC-US/ASC-H are rare and ambiguous.
+
+# Herlev and SIPaKMeD (grade model)
 
 Raw data is **not** committed to git (see `.gitignore`). Download it yourself.
 

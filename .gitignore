@@ -50,3 +50,6 @@ ml/models/*.json
 htmlcov/
 .pytest_cache/
 e2e/screenshots/
+ml/reports_riva/
+ml/data/splits_riva/
+ml/data/tiles/

@@ -1,4 +1,13 @@
-# ML pipeline: cervical cell classifier
+# ML pipelines
+
+| Pipeline | Notebook / command |
+|---|---|
+| Bethesda lesion stage (RIVA) | `ml/colab_riva_stage.ipynb` or `ml/riva/prepare_riva.py` → `prepare_data.py` → `train.py` with `configs/riva_stage.yaml` |
+| Grade (Herlev) | `ml/colab_train.ipynb` with `configs/train.yaml` (below) |
+| Risk + future risk | `python ml/risk/train_risk.py` (dataset included, runs on a laptop in ~1 min) |
+| Whole-slide tiling | `python ml/wsi/tile_wsi.py --slide <file.svs or .zip>` |
+
+## Grade classifier (Herlev)
 
 Classifies single Pap-smear cells as `normal`, `low_grade` or `high_grade` with a calibrated
 confidence. The backend uses the saved checkpoint for per-cell classification and Grad-CAM heatmaps.

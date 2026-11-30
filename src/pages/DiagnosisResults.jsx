@@ -8,7 +8,7 @@ import { LabelBadge, StatusBadge } from "../components/common/Badges.jsx";
 import DisclaimerBanner from "../components/common/DisclaimerBanner.jsx";
 import AuthedImage from "../components/common/AuthedImage.jsx";
 import MicroscopyViewer from "../components/Visualizations/MicroscopyViewer.jsx";
-import { LABELS, LABEL_COLORS, REVIEW_TEXT, fmtDate, pct } from "../utils/format.js";
+import { LABELS, LABEL_COLORS, REVIEW_TEXT, STAGES, STAGE_COLORS, STAGE_NAMES, STAGE_SHORT, fmtDate, pct } from "../utils/format.js";
 
 export default function DiagnosisResults() {
   const { id } = useParams();
@@ -205,6 +205,7 @@ function FindingCard({ result, reviews }) {
         Calibrated confidence <strong>{pct(result.overall_confidence)}</strong>
         {result.uncertain && <span className="badge warn">Uncertain: manual review required</span>}
       </p>
+      {result.stage_probabilities && <StageScale stage={result.overall_stage} probs={result.stage_probabilities} counts={result.stage_counts} />}
       <ul className="prob-bars" aria-label="Class probabilities (mean across cells)">
         {Object.entries(result.class_probabilities).map(([k, v]) => (
           <li key={k}>
@@ -229,6 +230,27 @@ function FindingCard({ result, reviews }) {
         <dt>Checksum</dt><dd className="mono">{result.model?.sha256?.slice(0, 16) ?? "—"}…</dd>
       </dl>
       <DisclaimerBanner />
+    </div>
+  );
+}
+
+function StageScale({ stage, probs, counts }) {
+  return (
+    <div className="stage-scale">
+      <p className="stage-title">
+        Lesion stage (Bethesda): <strong>{stage ? `${STAGE_SHORT[stage]}: ${STAGE_NAMES[stage]}` : "not determined (uncertain)"}</strong>
+      </p>
+      <ol className="stage-steps" aria-label="Bethesda scale from negative to carcinoma">
+        {STAGES.map((s) => (
+          <li key={s} className={s === stage ? "current" : ""} style={{ "--c": STAGE_COLORS[s] }}
+            aria-current={s === stage ? "step" : undefined}>
+            <span className="stage-name">{STAGE_SHORT[s]}</span>
+            <span className="stage-prob">{pct(probs[s])}</span>
+            {counts && <span className="stage-count">{counts[s]} cells</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="muted small">Cell-level cytology category, not a FIGO cancer stage.</p>
     </div>
   );
 }
@@ -300,16 +322,18 @@ function ReviewPanel({ analysis, result, canReview, onDone }) {
 
 function CellTable({ cells, selectedId, onSelect }) {
   if (!cells.length) return <EmptyState title="No cells detected" />;
+  const hasStage = cells.some((c) => c.stage);
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Cell</th><th>Finding</th><th>Confidence</th><th>Normal</th><th>Low-grade</th><th>High-grade</th><th>Box (x, y, w, h)</th></tr></thead>
+        <thead><tr><th>Cell</th><th>Finding</th>{hasStage && <th>Bethesda stage</th>}<th>Confidence</th><th>Normal</th><th>Low-grade</th><th>High-grade</th><th>Box (x, y, w, h)</th></tr></thead>
         <tbody>
           {cells.map((c) => (
             <tr key={c.id} className={`clickable ${c.id === selectedId ? "selected" : ""}`} onClick={() => onSelect(c.id === selectedId ? null : c.id)}
               aria-selected={c.id === selectedId}>
               <td><button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); onSelect(c.id === selectedId ? null : c.id); }}>#{c.id}</button></td>
               <td><LabelBadge label={c.label} /></td>
+              {hasStage && <td><span className="badge label" style={{ "--c": STAGE_COLORS[c.stage] }}><span className="dot" aria-hidden="true" />{STAGE_SHORT[c.stage]}</span></td>}
               <td>{pct(c.confidence)}</td>
               <td>{pct(c.probabilities.normal)}</td>
               <td>{pct(c.probabilities.low_grade)}</td>

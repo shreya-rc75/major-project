@@ -21,10 +21,10 @@ class Settings(BaseSettings):
     ENV: str = "development"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
-    APP_NAME: str = "CerviVal"
+    APP_NAME: str = "NextCervical"
 
     # Database
-    DATABASE_URL: str = "sqlite:///./cervival_dev.db"
+    DATABASE_URL: str = "sqlite:///./nextcervical_dev.db"
 
     # Auth
     JWT_SECRET: str = Field(..., min_length=32)
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
     TWO_FACTOR_TOKEN_MINUTES: int = Field(default=5, gt=0)
     PASSWORD_RESET_MINUTES: int = Field(default=30, gt=0)
-    TOTP_ISSUER: str = "CerviVal"
+    TOTP_ISSUER: str = "NextCervical"
     LOGIN_RATE_LIMIT: str = "5/minute"
     FRONTEND_URL: str = "http://localhost:5173"
 

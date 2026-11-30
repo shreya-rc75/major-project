@@ -8,3 +8,8 @@ PyYAML>=6.0
 Pillow>=10.4
 numpy>=1.26
 opencv-python-headless>=4.10
+
+# Whole-slide images (ml/wsi/tile_wsi.py)
+openslide-bin>=4.0
+openslide-python>=1.4
+tifffile>=2024.1
