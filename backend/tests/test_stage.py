@@ -74,16 +74,20 @@ FIXTURE = Path(__file__).parent / "fixtures" / "riva"
 
 def test_detect_nuclei_on_real_riva_images():
     """Real Pap smears: the detector must find most nuclei that cytopathologists marked."""
-    import pandas as pd
+    import csv
+    from collections import defaultdict
 
-    ann = pd.read_csv(FIXTURE / "annotations_sample.csv")
+    by_image = defaultdict(list)
+    with open(FIXTURE / "annotations_sample.csv", newline="") as fh:
+        for row in csv.DictReader(fh):
+            by_image[row["image_filename"]].append((float(row["nucleus_x"]), float(row["nucleus_y"])))
     found = total = 0
-    for name, rows in ann.groupby("image_filename"):
+    for name, rows in by_image.items():
         rgb = np.array(PILImage.open(FIXTURE / name).convert("RGB"))
         h, w = rgb.shape[:2]
         det = detect_nuclei(rgb, 160)
         centres = np.array([(c.crop_box[0] + 80, c.crop_box[1] + 80) for c in det])
-        marked = rows[["nucleus_x", "nucleus_y"]].to_numpy() / 100 * [w, h]
+        marked = np.array(rows) / 100 * [w, h]
         # several doctors mark the same nucleus: count unique marks (>12 px apart)
         unique = []
         for m in marked:
