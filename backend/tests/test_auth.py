@@ -139,15 +139,15 @@ def test_serves_built_frontend_when_configured(tmp_path, monkeypatch):
     from app.core.config import settings
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<html>NextCervical app</html>")
+    (dist / "index.html").write_text("<html>CerviNexa app</html>")
     (dist / "assets" / "app.js").write_text("console.log(1)")
     monkeypatch.setattr(settings, "FRONTEND_DIST", dist)
     import app.main as main_module
     fresh = importlib.reload(main_module)
     try:
         with TestClient(fresh.app) as c:
-            assert "NextCervical" in c.get("/").text
-            assert "NextCervical" in c.get("/patients/12").text  # SPA deep link
+            assert "CerviNexa" in c.get("/").text
+            assert "CerviNexa" in c.get("/patients/12").text  # SPA deep link
             assert c.get("/assets/app.js").text == "console.log(1)"
             assert c.get("/health").json()["status"] == "ok"
             assert c.get("/api/does-not-exist").status_code == 404

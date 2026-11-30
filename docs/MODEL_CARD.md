@@ -1,4 +1,6 @@
-# Model cards: NextCervical
+# Model cards: CerviNexa
+
+CerviNexa: an integrated cervical cancer stage detection and future risk prediction system.
 
 This file covers three models: the **Bethesda lesion-stage** classifier (RIVA), the original
 **grade** classifier (Herlev), and the **risk / future-risk** model (UCI risk factors).
@@ -17,7 +19,7 @@ This file covers three models: the **Bethesda lesion-stage** classifier (RIVA), 
 | Output | Temperature-scaled probabilities for `normal`, `low_grade`, `high_grade` |
 | Training code | `ml/train.py` with `ml/configs/train.yaml` (seed 42) |
 | Integrity | SHA-256 of the checkpoint is recorded in `ml/models/<name>.json`; the backend refuses a model whose hash does not match `MODEL_SHA256` |
-| Developers | NextCervical B.Tech project team, New Horizon College of Engineering |
+| Developers | CerviNexa B.Tech project team, New Horizon College of Engineering |
 
 ## Intended use
 - **Primary use:** research and education; demonstrating an AI-assisted review workflow.

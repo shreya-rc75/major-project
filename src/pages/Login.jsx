@@ -54,9 +54,9 @@ export default function Login() {
       <section className="auth-card">
         <div className="brand big">
           <Microscope size={30} aria-hidden="true" />
-          <span>NextCervical</span>
+          <span>CerviNexa</span>
         </div>
-        <p className="muted center">Precise abnormal-cell detection and risk assessment for clinicians</p>
+        <p className="muted center">An integrated cervical cancer stage detection and future risk prediction system</p>
 
         {notice && <p className="notice">{notice}</p>}
 

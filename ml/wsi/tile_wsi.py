@@ -1,7 +1,7 @@
 """Cut whole-slide images (SVS/NDPI/MRXS/TIFF, a folder of them, or a .zip containing them) into
 1024x1024 tiles at full (40x) resolution, keeping only tiles that contain cells.
 
-The tiles are ordinary PNG images that can be uploaded in NextCervical's
+The tiles are ordinary PNG images that can be uploaded in CerviNexa's
 "New analysis" workflow (or imported in bulk with backend/scripts/import_images.py).
 
 Usage:

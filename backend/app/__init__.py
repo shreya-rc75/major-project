@@ -1,1 +1,1 @@
-"""NextCervical Backend Application Package"""
+"""CerviNexa Backend Application Package"""

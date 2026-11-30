@@ -1,5 +1,5 @@
 /**
- * API client for the NextCervical backend.
+ * API client for the CerviNexa backend.
  * - Access token lives in memory only (not localStorage) to limit XSS exposure.
  * - The refresh token is an httpOnly cookie; on a 401 we try one silent refresh.
  * - Backend errors {"error": {code, message, details}} become ApiError instances.

@@ -7,7 +7,7 @@ import { InlineError } from "../components/common/States.jsx";
 import { RiskForm, RiskResult } from "../components/risk/RiskPanel.jsx";
 import { fmtDate, validateImageFile } from "../utils/format.js";
 
-const STEPS = ["Patient", "Specimen", "Risk factors", "Image", "Analysis"];
+const STEPS = ["Patient", "Specimen", "Image", "Risk factors", "Analysis"];
 
 export default function NewAnalysis() {
   const [params] = useSearchParams();
@@ -47,12 +47,12 @@ export default function NewAnalysis() {
           onBack={() => setStep(0)} onNext={() => setStep(2)} />
       )}
       {step === 2 && (
-        <RiskStep patient={patient} assessment={risk} onSaved={setRisk}
-          onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <ImageStep patient={patient} specimen={specimen} analysis={analysis} upload={upload}
+          onCreated={setAnalysis} onUploaded={setUpload} onBack={() => setStep(1)} onNext={() => setStep(3)} />
       )}
       {step === 3 && (
-        <ImageStep patient={patient} specimen={specimen} analysis={analysis} upload={upload}
-          onCreated={setAnalysis} onUploaded={setUpload} onBack={() => setStep(2)} onNext={() => setStep(4)} />
+        <RiskStep patient={patient} assessment={risk} onSaved={setRisk}
+          onBack={() => setStep(2)} onNext={() => setStep(4)} />
       )}
       {step === 4 && analysis && (
         <RunStep analysis={analysis} onDone={() => navigate(`/analyses/${analysis.id}`)} />
@@ -170,14 +170,14 @@ function RiskStep({ patient, assessment, onSaved, onBack, onNext }) {
             <button type="button" className="btn secondary" onClick={() => { onSaved(null); setEditing(true); }}>
               Update risk factors
             </button>
-            <button type="button" className="btn primary" onClick={onNext}>Continue to image upload</button>
+            <button type="button" className="btn primary" onClick={onNext}>Continue to analysis</button>
           </div>
         </>
       ) : (
         <>
           <p className="muted">
-            The patient's clinical history gives the current and 5- and 10-year risk estimate shown with the image
-            results. Fields you don't know can stay empty.
+            The image is uploaded. Now add the patient's clinical history: it gives the current and 5- and 10-year
+            risk estimate shown next to the image results. Fields you don't know can stay empty.
           </p>
           <RiskForm patient={patient} submitLabel="Calculate risk" cancelLabel="Skip for now"
             onCancel={onNext} onDone={(a) => { onSaved(a); setLatest(a); setEditing(false); }} />

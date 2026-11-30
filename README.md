@@ -1,6 +1,8 @@
-# NextCervical
+# CerviNexa
 
-NextCervical is a web application that helps clinicians detect abnormal cervical cells more precisely.
+**An integrated cervical cancer stage detection and future risk prediction system.**
+
+CerviNexa is a web application that helps clinicians detect abnormal cervical cells more precisely.
 A cytology team manages patients, uploads Pap-smear microscopy images (or tiles cut from whole-slide
 scans) and gets an **AI-assisted second look**:
 
@@ -13,7 +15,7 @@ scans) and gets an **AI-assisted second look**:
 
 Findings appear on the image, in 3D and in a PDF report, and **every finding must be reviewed by a clinician**.
 
-> **Medical disclaimer.** NextCervical is a final-year B.Tech research and education project. It is
+> **Medical disclaimer.** CerviNexa is a final-year B.Tech research and education project. It is
 > **not** a medical device, has **not** been clinically validated, and must not be used to diagnose or
 > treat patients. AI output is labelled "AI-assisted finding — requires clinician review" everywhere.
 > "Lesion stage" means the **Bethesda cytology category** of cells, not cancer **stage** (FIGO staging is a
@@ -27,7 +29,7 @@ Findings appear on the image, in 3D and in a PDF report, and **every finding mus
 
 ## Intended users and limitations
 
-| Role | What they do in NextCervical |
+| Role | What they do in CerviNexa |
 |---|---|
 | Technician | Registers patients and specimens, uploads images, runs analyses |
 | Clinician (cytopathologist) | Reviews AI findings: confirm, reject, correct, or flag for follow-up |
@@ -67,7 +69,7 @@ PDF report → audit history.
 
 ## Fastest way to see it: run everything on Google Colab
 
-[**NextCervical_Colab_Demo.ipynb**](https://colab.research.google.com/github/shreya-rc75/major-project/blob/foundation/config-migrations-auth/NextCervical_Colab_Demo.ipynb)
+[**CerviNexa_Colab_Demo.ipynb**](https://colab.research.google.com/github/shreya-rc75/major-project/blob/foundation/config-migrations-auth/CerviNexa_Colab_Demo.ipynb)
 (open → *Runtime → Change runtime type → T4 GPU* → *Runtime → Run all*). It downloads the team's 10
 whole-slide scans (ASC-H ×4, ASC-US ×6) from Drive, cuts them into images, optionally trains the stage model on
 RIVA (~40 min), starts the website, imports every slide as a demo patient, runs the AI, and prints a public link.

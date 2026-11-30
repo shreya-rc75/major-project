@@ -1,4 +1,4 @@
-"""Train the bundled NextCervical cell-stage model on CPU (no pretrained weights needed).
+"""Train the bundled CerviNexa cell-stage model on CPU (no pretrained weights needed).
 
 Data (both real, expert-labelled Pap-smear cells):
   * SIPaKMeD (Plissiti et al., ICIP 2018) single-cell crops, 5 cell types, with its own

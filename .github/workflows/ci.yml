@@ -128,6 +128,6 @@ jobs:
           docker compose up -d
           for i in $(seq 1 40); do curl -fs http://localhost:8080/health && break; sleep 3; done
           curl -fs http://localhost:8080/health
-          curl -fs http://localhost:8080/ | grep -q NextCervical
+          curl -fs http://localhost:8080/ | grep -q CerviNexa
           docker compose logs backend | tail -20
           docker compose down -v

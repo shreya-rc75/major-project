@@ -34,7 +34,7 @@ export default function AppLayout() {
       <aside className="sidebar">
         <div className="brand">
           <Microscope size={24} aria-hidden="true" />
-          <span>NextCervical</span>
+          <span>CerviNexa</span>
         </div>
         <nav aria-label="Main">
           {NAV.filter((n) => !n.perm || can(user, n.perm)).map(({ to, label, icon: Icon, end }) => (

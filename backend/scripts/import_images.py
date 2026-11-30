@@ -1,5 +1,5 @@
 """Bulk-import microscope images (RIVA patches or whole-slide tiles) as demo patients,
-through the running NextCervical API, so every normal check (validation, audit log) applies.
+through the running CerviNexa API, so every normal check (validation, audit log) applies.
 
 Images are grouped by slide: "HSIL_12_3.png" and "ASCH_ASCUS_7.png" belong to slides "HSIL_12"
 and "ASCH_ASCUS". Each slide becomes one (anonymised) patient; each image becomes one analysis.
