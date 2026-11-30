@@ -5,7 +5,6 @@ import math
 import sys
 from pathlib import Path
 
-import pandas as pd
 import pytest
 
 from app.ai import risk
@@ -60,6 +59,7 @@ def test_categories_follow_thresholds():
 def test_runtime_model_matches_training_pipeline_on_real_data():
     pytest.importorskip("sklearn")  # training deps are installed in the ML CI job, not the backend one
     pytest.importorskip("matplotlib")
+    pd = pytest.importorskip("pandas")
     sys.path.insert(0, str(ROOT / "ml/risk"))
     import train_risk
 
