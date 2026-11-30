@@ -4,9 +4,10 @@ import { AlertTriangle, CheckCircle2, ImageUp, Loader2, Play, Search, UserPlus }
 import api from "../services/api.js";
 import PatientForm from "../components/PatientForm.jsx";
 import { InlineError } from "../components/common/States.jsx";
+import { RiskForm, RiskResult } from "../components/risk/RiskPanel.jsx";
 import { fmtDate, validateImageFile } from "../utils/format.js";
 
-const STEPS = ["Patient", "Specimen", "Image", "Analysis"];
+const STEPS = ["Patient", "Specimen", "Risk factors", "Image", "Analysis"];
 
 export default function NewAnalysis() {
   const [params] = useSearchParams();
@@ -21,6 +22,7 @@ export default function NewAnalysis() {
   });
   const [analysis, setAnalysis] = useState(null);
   const [upload, setUpload] = useState(null);
+  const [risk, setRisk] = useState(null);
 
   // Pre-select a patient when coming from a patient page (?patient=ID)
   useEffect(() => {
@@ -45,10 +47,14 @@ export default function NewAnalysis() {
           onBack={() => setStep(0)} onNext={() => setStep(2)} />
       )}
       {step === 2 && (
-        <ImageStep patient={patient} specimen={specimen} analysis={analysis} upload={upload}
-          onCreated={setAnalysis} onUploaded={setUpload} onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <RiskStep patient={patient} assessment={risk} onSaved={setRisk}
+          onBack={() => setStep(1)} onNext={() => setStep(3)} />
       )}
-      {step === 3 && analysis && (
+      {step === 3 && (
+        <ImageStep patient={patient} specimen={specimen} analysis={analysis} upload={upload}
+          onCreated={setAnalysis} onUploaded={setUpload} onBack={() => setStep(2)} onNext={() => setStep(4)} />
+      )}
+      {step === 4 && analysis && (
         <RunStep analysis={analysis} onDone={() => navigate(`/analyses/${analysis.id}`)} />
       )}
     </div>
@@ -139,6 +145,44 @@ function SpecimenStep({ patient, value, onChange, onBack, onNext }) {
         <button type="button" className="btn ghost" onClick={onBack}>Back</button>
         <button type="button" className="btn primary" disabled={future} onClick={onNext}>Continue</button>
       </div>
+    </section>
+  );
+}
+
+function RiskStep({ patient, assessment, onSaved, onBack, onNext }) {
+  const [latest, setLatest] = useState(undefined); // undefined = loading, null = none
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    api.listRiskAssessments(patient.id).then((rows) => setLatest(rows[0] || null)).catch(() => setLatest(null));
+  }, [patient.id]);
+
+  const shown = assessment || (!editing && latest);
+  return (
+    <section className="card">
+      <p className="eyebrow">{patient.full_name} · {patient.patient_code}</p>
+      <h2>Risk factors</h2>
+      {latest === undefined ? <p className="muted">Loading…</p> : shown ? (
+        <>
+          <RiskResult result={shown.result} when={shown.created_at} />
+          <div className="actions">
+            <button type="button" className="btn ghost" onClick={onBack}>Back</button>
+            <button type="button" className="btn secondary" onClick={() => { onSaved(null); setEditing(true); }}>
+              Update risk factors
+            </button>
+            <button type="button" className="btn primary" onClick={onNext}>Continue to image upload</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="muted">
+            The patient's clinical history gives the current and 5- and 10-year risk estimate shown with the image
+            results. Fields you don't know can stay empty.
+          </p>
+          <RiskForm patient={patient} submitLabel="Calculate risk" cancelLabel="Skip for now"
+            onCancel={onNext} onDone={(a) => { onSaved(a); setLatest(a); setEditing(false); }} />
+        </>
+      )}
     </section>
   );
 }

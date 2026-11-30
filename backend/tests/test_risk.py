@@ -87,6 +87,21 @@ def test_api_flow(client, headers):
     assert stateless["probability"] == body["probability"]
 
 
+def test_dashboard_lists_current_and_future_risk_per_patient(client, headers):
+    h = headers["clinician"]
+    low = client.post("/api/patients", headers=h, json={"full_name": "Low Risk"}).json()["id"]
+    high = client.post("/api/patients", headers=h, json={"full_name": "High Risk"}).json()["id"]
+    client.post(f"/api/patients/{low}/risk-assessments", headers=h, json={**BASE, "age": 25})
+    client.post(f"/api/patients/{high}/risk-assessments", headers=h, json={**BASE, "age": 30})  # superseded
+    client.post(f"/api/patients/{high}/risk-assessments", headers=h,
+                json={**BASE, "hpv_history": 1, "cin_history": 1, "std_history": 1, "std_count": 2})
+    rows = client.get("/api/dashboard/stats", headers=headers["viewer"]).json()["patient_risks"]
+    assert [r["patient_id"] for r in rows] == [high, low]  # one row per patient, highest risk first
+    top = rows[0]
+    assert top["patient_name"] == "High Risk" and top["category"] in ("low", "moderate", "high")
+    assert top["risk_5y"] >= top["probability"] - 1e-9 and top["risk_10y"] >= top["risk_5y"] - 1e-9
+
+
 def test_validation(client, headers):
     h = headers["clinician"]
     bad = client.post("/api/predict-risk", headers=h, json={**BASE, "first_intercourse_age": 40})

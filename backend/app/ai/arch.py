@@ -11,6 +11,9 @@ def build_model(arch: str, num_classes: int) -> nn.Module:
     elif arch == "resnet50":
         m = models.resnet50(weights=None)
         m.fc = nn.Linear(m.fc.in_features, num_classes)
+    elif arch == "resnet18":
+        m = models.resnet18(weights=None)
+        m.fc = nn.Linear(m.fc.in_features, num_classes)
     elif arch == "mobilenet_v3_small":
         m = models.mobilenet_v3_small(weights=None)
         m.classifier[3] = nn.Linear(m.classifier[3].in_features, num_classes)
@@ -21,4 +24,4 @@ def build_model(arch: str, num_classes: int) -> nn.Module:
 
 def gradcam_layer(model: nn.Module, arch: str) -> nn.Module:
     """Last convolutional block, used as the Grad-CAM target."""
-    return model.layer4 if arch == "resnet50" else model.features[-1]
+    return model.layer4 if arch in ("resnet50", "resnet18") else model.features[-1]

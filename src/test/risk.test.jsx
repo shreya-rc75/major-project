@@ -49,4 +49,15 @@ describe("risk prediction UI", () => {
     expect(body.iud).toBeUndefined(); // unknown stays unknown
     expect(done).toBe(true);
   });
+
+  it("quick check estimates without saving to a patient", async () => {
+    const { calls } = mockFetch({ "POST /api/predict-risk": () => [200, RESULT] });
+    let got = null;
+    render(<MemoryRouter><RiskForm predictOnly submitLabel="Estimate risk" onDone={(r) => { got = r; }} /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Age (years) *"), "34");
+    await userEvent.click(screen.getByRole("button", { name: "Estimate risk" }));
+    expect(calls.map((c) => c.key)).toEqual(["POST /api/predict-risk"]);
+    expect(got.result.probability).toBe(0.21);
+  });
 });

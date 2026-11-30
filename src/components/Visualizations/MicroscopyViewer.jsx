@@ -18,8 +18,8 @@ function webglAvailable() {
   }
 }
 
-export default function MicroscopyViewer({ data, images, selectedId, onSelect }) {
-  const [mode, setMode] = useState("2d");
+export default function MicroscopyViewer({ data, images, selectedId, onSelect, initialMode = "2d", title = "Cell visualization" }) {
+  const [mode, setMode] = useState(() => (initialMode === "3d" && webglAvailable() ? "3d" : "2d"));
   const hasStage = data.cells.some((c) => c.stage);
   const [settings, setSettings] = useState({
     showNormal: true, showAbnormal: true, opacity: 0.6, heatmap: 0, elevation: 0.12, density: 64,
@@ -47,7 +47,7 @@ export default function MicroscopyViewer({ data, images, selectedId, onSelect })
   return (
     <section className="card viewer">
       <div className="card-head">
-        <h2>Cell visualization</h2>
+        <h2>{title}</h2>
         <div className="tabs" role="tablist" aria-label="View mode">
           <button type="button" role="tab" aria-selected={mode === "2d"} className={mode === "2d" ? "active" : ""}
             onClick={() => setMode("2d")}>2D</button>

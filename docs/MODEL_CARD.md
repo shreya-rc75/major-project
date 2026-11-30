@@ -82,6 +82,26 @@ inconclusive results and of clinician rejections after any model update; retrain
 the same splits and seed before replacing a model, and record the new version and checksum.
 
 
+## Bundled cell-stage model (installed by default)
+
+`ml/models/model.pt` ships with the repo so analyses work straight after `git pull`. It was trained on CPU
+with `ml/demo/train_cell_model.py` (full report: `ml/reports/cell_model_metrics.json`).
+
+| | |
+|---|---|
+| Name / version | `nextcervical-cell-stage` v1.0.0, ResNet-18 trained from scratch, 22 MB (fp16) |
+| Classes | NILM, LSIL, HSIL (three of the six Bethesda stages; the dashboard shows the full scale) |
+| Training data | SIPaKMeD (Plissiti et al., ICIP 2018): 4,049 expert-labelled single Pap cells, plus 115 real RIVA nucleus crops |
+| Label mapping | Superficial-intermediate, parabasal, metaplastic → NILM; koilocytotic → LSIL; dyskeratotic → HSIL; RIVA ASC-H/HSIL/carcinoma → HSIL |
+| Input | 160 px window around each detected nucleus, resized to 128 px; temperature-scaled (T from validation) |
+| Test set (SIPaKMeD's own held-out split, 500 cells) | accuracy **88.2%**, macro-F1 0.871, abnormal-vs-normal sensitivity **97.0%**, specificity 84.0%, calibration error (ECE) 0.015 |
+| Per class (sensitivity / precision) | NILM 0.84 / 0.98 · LSIL 0.93 / 0.77 · HSIL 0.96 / 0.79 |
+
+Limitations: the dyskeratotic → HSIL mapping is an approximation (dyskeratosis occurs in both low- and
+high-grade lesions); SIPaKMeD cells are tight single-cell crops, while the app classifies windows around
+nuclei in whole images, so accuracy on real slides is expected to be lower than the test figure; ASC-US,
+ASC-H and SCC are not separate outputs. The six-stage RIVA model below replaces it once trained.
+
 ## Bethesda lesion-stage model (RIVA)
 
 | | |

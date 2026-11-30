@@ -64,6 +64,18 @@ export default function RiskPanel({ patient }) {
   );
 }
 
+/** RiskPanel for a patient known only by id (analysis page, dashboard). */
+export function PatientRiskPanel({ patientId }) {
+  const [patient, setPatient] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api.getPatient(patientId).then(setPatient).catch(setError);
+  }, [patientId]);
+  if (error) return <section className="card"><ErrorState error={error} /></section>;
+  if (!patient) return <section className="card"><LoadingState /></section>;
+  return <RiskPanel patient={patient} />;
+}
+
 export function RiskBadge({ category }) {
   return (
     <span className="badge label" style={{ "--c": RISK_COLORS[category] }}>
@@ -158,7 +170,7 @@ const FIELDS = [
   { name: "cin_history", label: "Previous CIN diagnosis", type: "yesno" },
 ];
 
-export function RiskForm({ patient, onDone, onCancel }) {
+export function RiskForm({ patient = {}, onDone, onCancel, cancelLabel = "Cancel", submitLabel = "Calculate risk", predictOnly = false }) {
   const [values, setValues] = useState(() => ({
     ...Object.fromEntries(FIELDS.map((f) => [f.name, ""])),
     age: ageFromDob(patient.date_of_birth) ?? "",
@@ -180,8 +192,9 @@ export function RiskForm({ patient, onDone, onCancel }) {
     if (body.age === undefined) return setError(new Error("Age is required."));
     setBusy(true);
     try {
-      await api.createRiskAssessment(patient.id, body);
-      onDone();
+      // predictOnly: estimate without saving (dashboard quick check)
+      onDone(predictOnly ? { result: await api.predictRisk(body), created_at: null }
+        : await api.createRiskAssessment(patient.id, body));
     } catch (err) {
       setError(err);
     } finally {
@@ -213,8 +226,8 @@ export function RiskForm({ patient, onDone, onCancel }) {
       </div>
       <InlineError error={error} />
       <div className="actions">
-        <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={busy}>{busy ? "Calculating…" : "Calculate risk"}</button>
+        {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>{cancelLabel}</button>}
+        <button className="btn primary" disabled={busy}>{busy ? "Calculating…" : submitLabel}</button>
       </div>
     </form>
   );

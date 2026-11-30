@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Analysis, AnalysisResult, AnalysisStatus, Patient, RiskAssessment, User
-from app.schemas import DashboardStats
+from app.schemas import DashboardStats, PatientRiskRow
 from app.services.serializers import analysis_summary
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -42,7 +42,15 @@ def stats(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
         .filter(active, AnalysisResult.overall_stage.isnot(None))
         .group_by(AnalysisResult.overall_stage).all()
     )
+    latest = (db.query(RiskAssessment).options(selectinload(RiskAssessment.patient))
+              .filter(RiskAssessment.id.in_(db.query(latest_ids)))
+              .order_by(RiskAssessment.probability.desc()).limit(10).all())
+    patient_risks = [_risk_row(r) for r in latest if r.patient is not None]
+    visual = (db.query(Analysis.id).filter(active, Analysis.status.in_([AnalysisStatus.COMPLETED, AnalysisStatus.REVIEWED]))
+              .order_by(Analysis.id.desc()).first())
     return DashboardStats(
+        patient_risks=patient_risks,
+        latest_visual_analysis_id=visual[0] if visual else None,
         risk_by_category={k: by_risk.get(k, 0) for k in ("low", "moderate", "high")},
         findings_by_stage=by_stage,
         total_patients=db.query(func.count(Patient.id)).scalar() or 0,
@@ -51,4 +59,13 @@ def stats(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
         findings_by_label={k.value: v for k, v in by_label.items()},
         awaiting_review=by_status.get(AnalysisStatus.COMPLETED, 0),
         recent_analyses=[analysis_summary(a) for a in recent],
+    )
+
+
+def _risk_row(r: RiskAssessment) -> PatientRiskRow:
+    proj = {p.get("years"): p.get("probability") for p in (r.result or {}).get("projections", [])}
+    return PatientRiskRow(
+        patient_id=r.patient_id, patient_code=r.patient.patient_code, patient_name=r.patient.full_name,
+        probability=r.probability, category=r.category, risk_5y=proj.get(5), risk_10y=proj.get(10),
+        assessed_at=r.created_at,
     )

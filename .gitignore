@@ -53,3 +53,4 @@ e2e/screenshots/
 ml/reports_riva/
 ml/data/splits_riva/
 ml/data/tiles/
+!ml/models/model.pt

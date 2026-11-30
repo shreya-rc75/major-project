@@ -33,6 +33,9 @@ def build_model(arch: str, num_classes: int, pretrained: bool = False) -> nn.Mod
     elif arch == "resnet50":
         m = models.resnet50(weights="IMAGENET1K_V2" if pretrained else None)
         m.fc = nn.Linear(m.fc.in_features, num_classes)
+    elif arch == "resnet18":
+        m = models.resnet18(weights="IMAGENET1K_V1" if pretrained else None)
+        m.fc = nn.Linear(m.fc.in_features, num_classes)
     elif arch == "mobilenet_v3_small":
         m = models.mobilenet_v3_small(weights="IMAGENET1K_V1" if pretrained else None)
         m.classifier[3] = nn.Linear(m.classifier[3].in_features, num_classes)

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Activity, AlertCircle, ClipboardCheck, PlusCircle, Users } from "lucide-react";
 import api from "../services/api.js";
@@ -5,6 +6,8 @@ import useAsync from "../hooks/useAsync.js";
 import { can, useAuth } from "../context/AuthContext.jsx";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/States.jsx";
 import { LabelBadge, StatusBadge } from "../components/common/Badges.jsx";
+import { RiskBadge, RiskForm, RiskResult } from "../components/risk/RiskPanel.jsx";
+import MicroscopyViewer from "../components/Visualizations/MicroscopyViewer.jsx";
 import { LABELS, LABEL_COLORS, RISK_COLORS, RISK_TEXT, STAGES, STAGE_COLORS, STAGE_SHORT, STATUS_TEXT, fmtDate, pct } from "../utils/format.js";
 
 export default function Dashboard() {
@@ -119,6 +122,19 @@ export default function Dashboard() {
             </div>
           </section>
 
+          <section className="two-col">
+            <div className="card">
+              <h2>Current and future risk by patient</h2>
+              <p className="muted small">Latest assessment per patient, projected 5 and 10 years ahead if current exposures continue.</p>
+              {data.patient_risks?.length ? <PatientRiskTable rows={data.patient_risks} /> : (
+                <EmptyState title="No risk assessments yet">They are added in the New analysis workflow, or from a patient page.</EmptyState>
+              )}
+            </div>
+            <QuickRiskCheck />
+          </section>
+
+          {data.latest_visual_analysis_id && <LatestVisualization id={data.latest_visual_analysis_id} />}
+
           <section className="card">
             <div className="card-head">
               <h2>Recent analyses</h2>
@@ -169,5 +185,66 @@ export function AnalysisTable({ rows }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function PatientRiskTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Patient</th><th>Now</th><th>In 5 years</th><th>In 10 years</th><th>Level</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.patient_id}>
+              <td><Link to={`/patients/${r.patient_id}`}>{r.patient_name}</Link><div className="muted small">{r.patient_code}</div></td>
+              <td>{pct(r.probability)}</td>
+              <td>{r.risk_5y == null ? "—" : pct(r.risk_5y)}</td>
+              <td>{r.risk_10y == null ? "—" : pct(r.risk_10y)}</td>
+              <td><RiskBadge category={r.category} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Estimate risk without saving it to a patient record. */
+function QuickRiskCheck() {
+  const [res, setRes] = useState(null);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2>Quick risk check</h2>
+        {res && <button type="button" className="btn ghost" onClick={() => setRes(null)}>New check</button>}
+      </div>
+      {res ? <RiskResult result={res.result} /> : (
+        <>
+          <p className="muted small">Estimate current and future risk from clinical history. Nothing is saved.</p>
+          <RiskForm predictOnly submitLabel="Estimate risk" onDone={setRes} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function LatestVisualization({ id }) {
+  const [state, setState] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  useEffect(() => {
+    Promise.all([api.getResult(id), api.getVisualization(id)])
+      .then(([result, vis]) => setState({ result, vis }))
+      .catch(() => setState(false));
+  }, [id]);
+  if (state === false) return null;
+  if (!state) return <section className="card"><LoadingState label="Loading 3D view…" /></section>;
+  return (
+    <>
+      <MicroscopyViewer data={state.vis} images={state.result.images} selectedId={selectedId} onSelect={setSelectedId}
+        initialMode="3d" title={`3D cell view, latest analysis #${id}`} />
+      <p className="small"><Link to={`/analyses/${id}`}>Open analysis #{id}</Link></p>
+    </>
   );
 }

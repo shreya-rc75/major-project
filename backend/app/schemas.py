@@ -246,6 +246,19 @@ class AuditOut(ORM):
     created_at: datetime
 
 
+class PatientRiskRow(BaseModel):
+    """Latest risk assessment of one patient, with the 5- and 10-year projections."""
+
+    patient_id: int
+    patient_code: str
+    patient_name: str
+    probability: float
+    category: str
+    risk_5y: float | None = None
+    risk_10y: float | None = None
+    assessed_at: datetime
+
+
 class DashboardStats(BaseModel):
     total_patients: int
     total_analyses: int
@@ -255,6 +268,8 @@ class DashboardStats(BaseModel):
     recent_analyses: list[AnalysisSummary]
     risk_by_category: dict[str, int] = {}
     findings_by_stage: dict[str, int] = {}
+    patient_risks: list[PatientRiskRow] = []
+    latest_visual_analysis_id: int | None = None
 
 
 class ReportOut(ORM):

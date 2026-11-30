@@ -1,0 +1,127 @@
+{
+  "model": "resnet18 (trained from scratch, CPU)",
+  "classes": [
+    "NILM",
+    "LSIL",
+    "HSIL"
+  ],
+  "temperature": 0.706,
+  "train_cells": 3046,
+  "val_cells": 616,
+  "test_cells": 500,
+  "validation": {
+    "accuracy": 0.916,
+    "macro_f1": 0.887,
+    "abnormal_sensitivity": 0.957,
+    "abnormal_specificity": 0.919,
+    "ece": 0.011,
+    "per_class": {
+      "NILM": {
+        "sensitivity": 0.919,
+        "precision": 0.977,
+        "f1": 0.947,
+        "n": 408
+      },
+      "LSIL": {
+        "sensitivity": 0.84,
+        "precision": 0.792,
+        "f1": 0.816,
+        "n": 100
+      },
+      "HSIL": {
+        "sensitivity": 0.972,
+        "precision": 0.833,
+        "f1": 0.897,
+        "n": 108
+      }
+    },
+    "confusion_matrix": [
+      [
+        375,
+        21,
+        12
+      ],
+      [
+        7,
+        84,
+        9
+      ],
+      [
+        2,
+        1,
+        105
+      ]
+    ],
+    "labels": [
+      "NILM",
+      "LSIL",
+      "HSIL"
+    ]
+  },
+  "test_sipakmed": {
+    "accuracy": 0.882,
+    "macro_f1": 0.871,
+    "abnormal_sensitivity": 0.97,
+    "abnormal_specificity": 0.84,
+    "ece": 0.015,
+    "per_class": {
+      "NILM": {
+        "sensitivity": 0.84,
+        "precision": 0.977,
+        "f1": 0.903,
+        "n": 300
+      },
+      "LSIL": {
+        "sensitivity": 0.93,
+        "precision": 0.769,
+        "f1": 0.842,
+        "n": 100
+      },
+      "HSIL": {
+        "sensitivity": 0.96,
+        "precision": 0.793,
+        "f1": 0.869,
+        "n": 100
+      }
+    },
+    "confusion_matrix": [
+      [
+        252,
+        28,
+        20
+      ],
+      [
+        2,
+        93,
+        5
+      ],
+      [
+        4,
+        0,
+        96
+      ]
+    ],
+    "labels": [
+      "NILM",
+      "LSIL",
+      "HSIL"
+    ]
+  },
+  "label_mapping": {
+    "sipakmed": {
+      "Superficial-Intermediate": "NILM",
+      "Parabasal": "NILM",
+      "Metaplastic": "NILM",
+      "Koilocytotic": "LSIL",
+      "Dyskeratotic": "HSIL"
+    },
+    "riva": {
+      "NILM": "NILM",
+      "LSIL": "LSIL",
+      "ASCH": "HSIL",
+      "HSIL": "HSIL",
+      "SCC": "HSIL"
+    }
+  },
+  "sha256": "791d7ed144fb191d75a469837097f74ab2f5b4891d4827ec8fc4f130316ad0b4"
+}

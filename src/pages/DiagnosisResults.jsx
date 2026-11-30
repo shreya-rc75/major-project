@@ -8,6 +8,7 @@ import { LabelBadge, StatusBadge } from "../components/common/Badges.jsx";
 import DisclaimerBanner from "../components/common/DisclaimerBanner.jsx";
 import AuthedImage from "../components/common/AuthedImage.jsx";
 import MicroscopyViewer from "../components/Visualizations/MicroscopyViewer.jsx";
+import { PatientRiskPanel } from "../components/risk/RiskPanel.jsx";
 import { LABELS, LABEL_COLORS, REVIEW_TEXT, STAGES, STAGE_COLORS, STAGE_NAMES, STAGE_SHORT, fmtDate, pct } from "../utils/format.js";
 
 export default function DiagnosisResults() {
@@ -160,6 +161,8 @@ export default function DiagnosisResults() {
         </section>
       )}
 
+      {!hasResult && <PatientRiskPanel patientId={analysis.patient_id} />}
+
       {hasResult && (
         <>
           <section className="result-grid">
@@ -168,10 +171,13 @@ export default function DiagnosisResults() {
           </section>
 
           {vis ? (
-            <MicroscopyViewer data={vis} images={result.images} selectedId={selectedId} onSelect={setSelectedId} />
+            <MicroscopyViewer data={vis} images={result.images} selectedId={selectedId} onSelect={setSelectedId}
+              initialMode="3d" title="3D cell visualization" />
           ) : (
             <section className="card"><EmptyState title="Visualization data not available" /></section>
           )}
+
+          <PatientRiskPanel patientId={analysis.patient_id} />
 
           <section className="card">
             <div className="tabs" role="tablist" aria-label="Details">
