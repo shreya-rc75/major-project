@@ -106,6 +106,18 @@ def test_aggregation_is_severity_first(tmp_path):
     assert agg([_cr("normal", .9), _cr("inconclusive", .5)])[0] == "inconclusive"
 
 
+def test_aggregation_of_many_cells_ignores_isolated_false_positives(tmp_path):
+    agg = InferenceEngine(make_checkpoint(tmp_path / "m.pt"))._aggregate
+    normal_smear = [_cr("normal", .9)] * 46 + [_cr("high_grade", .95), _cr("low_grade", .85), _cr("low_grade", .6)]
+    assert agg(normal_smear)[0] == "normal"  # 2 confident abnormal cells of 49 (4%)
+    lesion = [_cr("normal", .9)] * 40 + [_cr("high_grade", .9)] * 4 + [_cr("low_grade", .85)] * 4
+    assert agg(lesion)[0] == "high_grade"    # 8 of 48 (17%), 4 high grade
+    low = [_cr("normal", .9)] * 40 + [_cr("low_grade", .85)] * 8
+    assert agg(low)[0] == "low_grade"
+    unsure = [_cr("inconclusive", .45)] * 30 + [_cr("normal", .9)] * 10
+    assert agg(unsure)[0] == "inconclusive"
+
+
 def test_full_api_run(client, headers, model_file):
     h = headers["technician"]
     aid = _new_analysis(client, h, slide_png())

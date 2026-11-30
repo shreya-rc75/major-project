@@ -104,8 +104,8 @@ npm run dev                        # http://localhost:5173 (proxies /api to the 
 Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, then add users under **Users**.
 
 ### 3. Model
-A trained cell-stage model ships with the repo at `ml/models/model.pt` (NILM / LSIL / HSIL; 88% accuracy,
-97% abnormal-cell sensitivity on a held-out test set; see [docs/MODEL_CARD.md](docs/MODEL_CARD.md)). The
+A trained cell-stage model ships with the repo at `ml/models/model.pt` (NILM / LSIL / HSIL; 90% accuracy,
+96.5% abnormal-cell sensitivity on a held-out test set; see [docs/MODEL_CARD.md](docs/MODEL_CARD.md)). The
 default `MODEL_PATH` points to it, so restart the backend after `git pull` and `GET /ready` reports
 `"model": "loaded"`. To retrain it: `python ml/demo/train_cell_model.py --sipakmed <SIPaKMeD folder>`.
 The full six-stage RIVA model is trained on Google Colab with `ml/colab_riva_stage.ipynb`.

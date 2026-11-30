@@ -45,6 +45,91 @@ CROP = 160          # crop size the app cuts around each detected nucleus
 INPUT = 128         # network input size
 SIPAKMED_SCALE = 0.6  # SIPaKMeD pixels are smaller than RIVA's 40x pixels; brings cells to app scale
 MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
+RAW: dict[str, list] = {}
+GLASS = np.array([236, 234, 240], np.float32)
+
+
+def on_glass(rgb: np.ndarray, size: int = CROP) -> np.ndarray:
+    """Cell at app scale on clear-glass background with a feathered edge (like a sparse smear)."""
+    h, w = rgb.shape[:2]
+    s = min(SIPAKMED_SCALE, size * 0.97 / max(h, w))
+    im = cv2.resize(rgb, (max(1, round(w * s)), max(1, round(h * s))), interpolation=cv2.INTER_AREA).astype(np.float32)
+    h, w = im.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = ((xx - (w - 1) / 2) / (w / 2)) ** 2 + ((yy - (h - 1) / 2) / (h / 2)) ** 2
+    a = np.clip((1.15 - d) / 0.45, 0, 1)[..., None]
+    t = np.tile(GLASS, (size, size, 1))
+    y0, x0 = (size - h) // 2, (size - w) // 2
+    t[y0:y0 + h, x0:x0 + w] = a * im + (1 - a) * t[y0:y0 + h, x0:x0 + w]
+    return t.astype(np.uint8)
+
+
+def build_field(cells, rng: random.Random, cols=8, rows=6):
+    """Arrange labelled cells into one image, as a user upload would contain several cells."""
+    glass = rng.random() < 0.6
+    field = np.zeros((rows * CROP, cols * CROP, 3), np.uint8)
+    labels = np.zeros((rows, cols), int)
+    for i, (rgb, label) in enumerate(cells[:cols * rows]):
+        r, c = divmod(i, cols)
+        tile = on_glass(rgb) if glass else to_app_crop(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+        field[r * CROP:(r + 1) * CROP, c * CROP:(c + 1) * CROP] = tile
+        labels[r, c] = label
+    return field, labels
+
+
+def app_windows(field, labels, rng: random.Random, max_windows=60):
+    """The exact windows the app classifies: detected nuclei, labelled by the cell they fall in."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+    from app.ai.segmentation import detect_nuclei
+
+    out = []
+    h, w = field.shape[:2]
+    cells = detect_nuclei(field, CROP)
+    rng.shuffle(cells)
+    for cell in cells[:max_windows]:
+        x0, y0, side = cell.crop_box
+        cx, cy = x0 + side // 2, y0 + side // 2
+        r, c = min(cy // CROP, labels.shape[0] - 1), min(cx // CROP, labels.shape[1] - 1)
+        pad = max(0, -x0, -y0, x0 + side - w, y0 + side - h)
+        src = cv2.copyMakeBorder(field, pad, pad, pad, pad, cv2.BORDER_REPLICATE) if pad else field
+        crop = src[y0 + pad:y0 + pad + side, x0 + pad:x0 + pad + side]
+        out.append((cv2.resize(crop, (CROP, CROP), interpolation=cv2.INTER_AREA), int(labels[r, c])))
+    return out
+
+
+def field_items(raw, rng: random.Random, passes=1):
+    items = []
+    for _ in range(passes):
+        cells = raw[:]
+        rng.shuffle(cells)
+        for i in range(0, len(cells) - 47, 48):
+            field, labels = build_field(cells[i:i + 48], rng)
+            items += app_windows(field, labels, rng)
+    return items
+
+
+def field_report(model, raw, temperature, rng: random.Random) -> dict:
+    """Whole-image check on held-out cells: all-normal images vs mostly-abnormal images."""
+    normal = [x for x in raw if x[1] == 0]
+    abnormal = [x for x in raw if x[1] > 0]
+    res = {}
+    for name, pool, n_ab in [("normal_images", normal, 0), ("abnormal_images_83pct", None, 40)]:
+        shares = []
+        for _ in range(6):
+            if pool is not None:
+                cells = rng.sample(pool, 48)
+            else:
+                cells = rng.sample(abnormal, n_ab) + rng.sample(normal, 48 - n_ab)
+                rng.shuffle(cells)
+            field, labels = build_field(cells, rng)
+            win = app_windows(field, labels, rng, max_windows=300)
+            lg, _ = logits_of(model, win)
+            pred = torch.softmax(lg / temperature, 1).argmax(1)
+            shares.append(float((pred > 0).float().mean()))
+        res[name] = {"mean_share_called_abnormal": round(float(np.mean(shares)), 3),
+                     "per_image": [round(x, 3) for x in shares]}
+    return res
 
 
 def to_app_crop(bgr: np.ndarray) -> np.ndarray:
@@ -77,6 +162,7 @@ def load_sipakmed(root: Path) -> dict[str, list[tuple[np.ndarray, int]]]:
                 img = cv2.imread(str(p))
                 if img is not None:
                     items.append((to_app_crop(img), label))
+                    RAW.setdefault(split, []).append((cv2.cvtColor(img, cv2.COLOR_BGR2RGB), label))
         splits[split] = items
     return splits
 
@@ -196,6 +282,10 @@ def main():
     ap.add_argument("--report", type=Path, default=Path("ml/reports/cell_model_metrics.json"))
     ap.add_argument("--epochs", type=int, default=18)
     ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--init", type=Path, help="start from an existing checkpoint (fine-tune)")
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--no-field-windows", action="store_true",
+                    help="train on centred crops only (not the off-centre windows the app also sees)")
     args = ap.parse_args()
 
     torch.manual_seed(42)
@@ -207,16 +297,22 @@ def main():
         r_train, r_val = load_riva(args.riva_cells, rng)
         data["train"] += r_train
         data["val"] += r_val
+    if not args.no_field_windows:
+        data["train"] += field_items(RAW["train"], rng)
+        data["val"] += field_items(RAW["val"], rng)
     for k, v in data.items():
         print(k, len(v), np.bincount([y for _, y in v], minlength=len(CLASSES)).tolist(), flush=True)
 
     counts = np.bincount([y for _, y in data["train"]], minlength=len(CLASSES))
     weights = torch.tensor(counts.sum() / (len(CLASSES) * counts), dtype=torch.float32)
     model = build(len(CLASSES))
+    if args.init:
+        ck = torch.load(args.init, map_location="cpu", weights_only=False)
+        model.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ck["state_dict"].items()})
     dl = torch.utils.data.DataLoader(Cells(data["train"], True), batch_size=64, shuffle=True,
                                      num_workers=1, persistent_workers=True, drop_last=True)
-    opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=5e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=args.epochs * len(dl), pct_start=0.15)
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=5e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=args.epochs * len(dl), pct_start=0.15)
     crit = nn.CrossEntropyLoss(weight=weights, label_smoothing=0.05)
 
     best, best_state = -1.0, None
@@ -249,16 +345,18 @@ def main():
         "train_cells": len(data["train"]), "val_cells": len(data["val"]), "test_cells": len(data["test"]),
         "validation": metrics(vl, vy, temperature),
         "test_sipakmed": metrics(tl, ty, temperature),
+        "whole_image_check": field_report(model, RAW["test"], temperature, random.Random(7)),
         "label_mapping": {"sipakmed": SIPAKMED_MAP, "riva": RIVA_MAP},
     }
-    print(json.dumps(report["test_sipakmed"], indent=2))
+    print(json.dumps({k: report[k] for k in ("test_sipakmed", "whole_image_check")}, indent=2))
 
     meta = {
-        "name": "nextcervical-cell-stage", "version": "1.0.0", "arch": "resnet18",
+        "name": "cervinexa-cell-stage", "version": "1.1.0", "arch": "resnet18",
         "classes": CLASSES, "input_size": INPUT, "mean": MEAN, "std": STD,
         "temperature": temperature, "uncertainty_threshold": 0.5,
         "crop_mode": "nucleus", "crop_size": CROP,
         "training_data": "SIPaKMeD single cells + RIVA nucleus crops (real, expert-labelled)",
+        "whole_image_check": report["whole_image_check"],
         "test_metrics": {k: report["test_sipakmed"][k] for k in
                          ("accuracy", "macro_f1", "abnormal_sensitivity", "abnormal_specificity", "ece")},
     }

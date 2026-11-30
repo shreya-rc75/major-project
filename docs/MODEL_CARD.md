@@ -91,13 +91,16 @@ with `ml/demo/train_cell_model.py` (full report: `ml/reports/cell_model_metrics.
 
 | | |
 |---|---|
-| Name / version | `nextcervical-cell-stage` v1.0.0, ResNet-18 trained from scratch, 22 MB (fp16) |
+| Name / version | `cervinexa-cell-stage` v1.1.0, ResNet-18 trained from scratch, 22 MB (fp16) |
 | Classes | NILM, LSIL, HSIL (three of the six Bethesda stages; the dashboard shows the full scale) |
 | Training data | SIPaKMeD (Plissiti et al., ICIP 2018): 4,049 expert-labelled single Pap cells, plus 115 real RIVA nucleus crops |
 | Label mapping | Superficial-intermediate, parabasal, metaplastic → NILM; koilocytotic → LSIL; dyskeratotic → HSIL; RIVA ASC-H/HSIL/carcinoma → HSIL |
 | Input | 160 px window around each detected nucleus, resized to 128 px; temperature-scaled (T from validation) |
-| Test set (SIPaKMeD's own held-out split, 500 cells) | accuracy **88.2%**, macro-F1 0.871, abnormal-vs-normal sensitivity **97.0%**, specificity 84.0%, calibration error (ECE) 0.015 |
-| Per class (sensitivity / precision) | NILM 0.84 / 0.98 · LSIL 0.93 / 0.77 · HSIL 0.96 / 0.79 |
+| Training windows | Centred cell crops **plus the off-centre windows the app's nucleus detector actually cuts** from multi-cell images (v1.1); v1.0 saw only centred crops and flagged ~35% of cells in normal images as abnormal |
+| Test set (SIPaKMeD's own held-out split, 500 cells) | accuracy **89.6%**, macro-F1 0.883, abnormal-vs-normal sensitivity **96.5%**, specificity 87.0%, calibration error (ECE) 0.019 |
+| Per class (sensitivity / precision) | NILM 0.87 / 0.97 · LSIL 0.89 / 0.77 · HSIL 0.98 / 0.84 |
+| Whole-image check (held-out cells, 6 images each) | all-normal images: 12.9% of cells called abnormal (v1.0: ~35%); images with 83% abnormal cells: 74.3% called abnormal |
+| Image verdict | With 5+ cells, an image is abnormal only if ≥12% of cells (and ≥3) are abnormal at ≥80% confidence; high grade needs ≥3 high-grade cells. On 3 normal images → all normal; on all 9 doctor-labelled abnormal RIVA images → all abnormal (6 high grade, 3 low grade). Thresholds were set on these few images, so they need wider validation |
 
 Limitations: the dyskeratotic → HSIL mapping is an approximation (dyskeratosis occurs in both low- and
 high-grade lesions); SIPaKMeD cells are tight single-cell crops, while the app classifies windows around

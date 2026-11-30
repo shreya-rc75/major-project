@@ -176,13 +176,37 @@ class InferenceEngine:
         label = grade if conf >= self.threshold else "inconclusive"
         return CellResult(cell, label, conf, grade_probs, stage=stage, stage_probabilities=stage_probs)
 
+    # Whole-image decision for images with many cells. A lone false-positive cell must not turn a normal
+    # smear into "high grade", but a real lesion usually shows a cluster of confidently abnormal cells.
+    MIN_CELLS_FOR_SHARE_RULE = 5
+    CONFIDENT = 0.8           # a cell counts towards an abnormal finding only at >= 80% confidence
+    MIN_ABNORMAL_SHARE = 0.12  # ... and the image needs >= 12% such cells (and at least 3)
+    MIN_ABNORMAL_CELLS = 3
+    MIN_HIGH_GRADE_CELLS = 3   # high grade needs >= 3 cells labelled high grade
+
     def _aggregate(self, results: list[CellResult]) -> tuple[str, float]:
+        if len(results) >= self.MIN_CELLS_FOR_SHARE_RULE:
+            return self._aggregate_field(results)
         for grade in SEVERITY:
             confident = [r.confidence for r in results if r.label == grade]
             if confident:
                 return grade, max(confident)
         if results and all(r.label == "normal" for r in results):
             return "normal", float(np.mean([r.confidence for r in results]))
+        uncertain = [r.confidence for r in results if r.label == "inconclusive"]
+        return "inconclusive", float(max(uncertain)) if uncertain else 0.0
+
+    def _aggregate_field(self, results: list[CellResult]) -> tuple[str, float]:
+        n = len(results)
+        abnormal = [r for r in results if r.label in ("low_grade", "high_grade") and r.confidence >= self.CONFIDENT]
+        if len(abnormal) >= max(self.MIN_ABNORMAL_CELLS, self.MIN_ABNORMAL_SHARE * n):
+            high = [r.confidence for r in results if r.label == "high_grade"]
+            if len(high) >= self.MIN_HIGH_GRADE_CELLS:
+                return "high_grade", float(np.mean(sorted(high)[-self.MIN_HIGH_GRADE_CELLS:]))
+            return "low_grade", float(np.mean([r.confidence for r in abnormal]))
+        normal = [r.confidence for r in results if r.label == "normal"]
+        if len(normal) >= n / 2:
+            return "normal", float(np.mean(normal))
         uncertain = [r.confidence for r in results if r.label == "inconclusive"]
         return "inconclusive", float(max(uncertain)) if uncertain else 0.0
 

@@ -5,51 +5,51 @@
     "LSIL",
     "HSIL"
   ],
-  "temperature": 0.706,
-  "train_cells": 3046,
-  "val_cells": 616,
+  "temperature": 0.621,
+  "train_cells": 6701,
+  "val_cells": 1336,
   "test_cells": 500,
   "validation": {
-    "accuracy": 0.916,
-    "macro_f1": 0.887,
-    "abnormal_sensitivity": 0.957,
+    "accuracy": 0.91,
+    "macro_f1": 0.876,
+    "abnormal_sensitivity": 0.943,
     "abnormal_specificity": 0.919,
-    "ece": 0.011,
+    "ece": 0.012,
     "per_class": {
       "NILM": {
         "sensitivity": 0.919,
-        "precision": 0.977,
-        "f1": 0.947,
-        "n": 408
+        "precision": 0.974,
+        "f1": 0.946,
+        "n": 935
       },
       "LSIL": {
-        "sensitivity": 0.84,
-        "precision": 0.792,
-        "f1": 0.816,
-        "n": 100
+        "sensitivity": 0.827,
+        "precision": 0.737,
+        "f1": 0.779,
+        "n": 220
       },
       "HSIL": {
-        "sensitivity": 0.972,
-        "precision": 0.833,
-        "f1": 0.897,
-        "n": 108
+        "sensitivity": 0.967,
+        "precision": 0.845,
+        "f1": 0.902,
+        "n": 181
       }
     },
     "confusion_matrix": [
       [
-        375,
-        21,
-        12
+        859,
+        59,
+        17
       ],
       [
-        7,
-        84,
-        9
+        23,
+        182,
+        15
       ],
       [
-        2,
-        1,
-        105
+        0,
+        6,
+        175
       ]
     ],
     "labels": [
@@ -59,46 +59,46 @@
     ]
   },
   "test_sipakmed": {
-    "accuracy": 0.882,
-    "macro_f1": 0.871,
-    "abnormal_sensitivity": 0.97,
-    "abnormal_specificity": 0.84,
-    "ece": 0.015,
+    "accuracy": 0.896,
+    "macro_f1": 0.883,
+    "abnormal_sensitivity": 0.965,
+    "abnormal_specificity": 0.87,
+    "ece": 0.019,
     "per_class": {
       "NILM": {
-        "sensitivity": 0.84,
-        "precision": 0.977,
-        "f1": 0.903,
+        "sensitivity": 0.87,
+        "precision": 0.974,
+        "f1": 0.919,
         "n": 300
       },
       "LSIL": {
-        "sensitivity": 0.93,
-        "precision": 0.769,
-        "f1": 0.842,
+        "sensitivity": 0.89,
+        "precision": 0.774,
+        "f1": 0.828,
         "n": 100
       },
       "HSIL": {
-        "sensitivity": 0.96,
-        "precision": 0.793,
-        "f1": 0.869,
+        "sensitivity": 0.98,
+        "precision": 0.838,
+        "f1": 0.903,
         "n": 100
       }
     },
     "confusion_matrix": [
       [
-        252,
-        28,
-        20
+        261,
+        26,
+        13
+      ],
+      [
+        5,
+        89,
+        6
       ],
       [
         2,
-        93,
-        5
-      ],
-      [
-        4,
         0,
-        96
+        98
       ]
     ],
     "labels": [
@@ -106,6 +106,30 @@
       "LSIL",
       "HSIL"
     ]
+  },
+  "whole_image_check": {
+    "normal_images": {
+      "mean_share_called_abnormal": 0.129,
+      "per_image": [
+        0.016,
+        0.146,
+        0.182,
+        0.124,
+        0.173,
+        0.133
+      ]
+    },
+    "abnormal_images_83pct": {
+      "mean_share_called_abnormal": 0.743,
+      "per_image": [
+        0.754,
+        0.642,
+        0.818,
+        0.661,
+        0.785,
+        0.797
+      ]
+    }
   },
   "label_mapping": {
     "sipakmed": {
@@ -123,5 +147,5 @@
       "SCC": "HSIL"
     }
   },
-  "sha256": "791d7ed144fb191d75a469837097f74ab2f5b4891d4827ec8fc4f130316ad0b4"
+  "sha256": "c0951939eca51c71260854655c18ebef4468c273295a6a073a8dde07182a51ad"
 }

@@ -23,3 +23,15 @@ def test_bundled_model_flags_real_high_grade_image():
     result = engine.analyze(np.array(Image.open(IMAGE).convert("RGB")))
     assert result["overall_label"] == "high_grade"
     assert result["overall_stage"] == "HSIL"
+
+
+@pytest.mark.skipif(not MODEL.exists(), reason="bundled model absent")
+def test_bundled_model_calls_normal_smear_normal():
+    """48 cytologist-labelled normal cells from SIPaKMeD's held-out test split (not used in training)."""
+    from PIL import Image
+
+    from app.ai.engine import InferenceEngine
+
+    engine = InferenceEngine(MODEL)
+    rgb = np.array(Image.open(Path(__file__).parent / "fixtures/normal_cells_sipakmed.png").convert("RGB"))
+    assert engine.analyze(rgb)["overall_label"] == "normal"
