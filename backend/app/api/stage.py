@@ -7,13 +7,15 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from PIL import Image as PILImage
 from sqlalchemy.orm import Session
 
+from app.ai import progression
 from app.ai_constants import STAGE_NAMES
 from app.api.analyses import get_analysis_or_404, get_visualization
 from app.core.config import settings
+from app.core.errors import APIError
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import User
-from app.schemas import AI_DISCLAIMER
+from app.models import RiskAssessment, User
+from app.schemas import AI_DISCLAIMER, ProgressionInput, ProgressionOut
 from app.services import model_service, storage
 
 router = APIRouter(tags=["stage"])
@@ -51,3 +53,25 @@ def generate_3d(analysis_id: int, user: User = Depends(get_current_user), db: Se
     """3D viewer data for a completed analysis (same as /analyses/{id}/visualization)."""
     get_analysis_or_404(db, analysis_id)
     return get_visualization(analysis_id, user, db)
+
+
+@router.post("/predict-progression", response_model=ProgressionOut)
+def predict_progression(body: ProgressionInput, _: User = Depends(get_current_user)):
+    """Future stage prediction from a given current stage (and optional risk score), nothing saved."""
+    return progression.project(body.stage, risk_probability=body.risk_probability)
+
+
+@router.get("/analyses/{analysis_id}/progression", response_model=ProgressionOut)
+def analysis_progression(analysis_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Future stage prediction for a completed analysis, using the patient's latest risk assessment."""
+    analysis = get_analysis_or_404(db, analysis_id)
+    result = analysis.result
+    if result is None:
+        raise APIError(409, "Run the analysis first: the future stage starts from the detected stage", "not_ready")
+    label = result.overall_label.value if hasattr(result.overall_label, "value") else result.overall_label
+    if label == "inconclusive" and not result.overall_stage:
+        raise APIError(409, "The image result is inconclusive, so no starting stage is available", "inconclusive")
+    latest = (db.query(RiskAssessment).filter(RiskAssessment.patient_id == analysis.patient_id)
+              .order_by(RiskAssessment.id.desc()).first())
+    stage = result.overall_stage if label != "normal" else "NILM"
+    return progression.project(stage, label, latest.probability if latest else None)

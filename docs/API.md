@@ -41,6 +41,8 @@ List endpoints return `{"items": [...], "total": 42, "page": 1, "size": 20}`.
 | GET | `/reports/{id}/download` | any | PDF file |
 | GET | `/risk/model` | any | Risk model metadata, validation metrics, input fields |
 | POST | `/predict-risk` | any | Risk factors → current risk, 5/10-year projection, SHAP contributions (not stored) |
+| POST | `/predict-progression` | any | `{stage, risk_probability?}` → stage distribution in 1, 3, 5, 10 years (not stored) |
+| GET | `/analyses/{id}/progression` | any | Future stage for a completed analysis, using the patient's latest risk assessment (409 if not run / inconclusive) |
 | POST / GET | `/patients/{id}/risk-assessments` | write / any | Store a risk assessment for a patient; history |
 | POST | `/predict-stage` | any | Multipart image → Bethesda stage per cell and overall (not stored; needs a model) |
 | GET | `/generate-3d/{analysis_id}` | any | 3D viewer data (same as `/analyses/{id}/visualization`) |

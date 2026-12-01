@@ -107,6 +107,26 @@ high-grade lesions); SIPaKMeD cells are tight single-cell crops, while the app c
 nuclei in whole images, so accuracy on real slides is expected to be lower than the test figure; ASC-US,
 ASC-H and SCC are not separate outputs. The six-stage RIVA model below replaces it once trained.
 
+## Future stage prediction
+
+Answers "where is this lesion likely to be in 1, 3, 5 and 10 years if it is not treated?".
+Code: `backend/app/ai/progression.py`; fitting script: `ml/progression/fit_progression.py`
+(output `backend/app/ai/progression_model.json`).
+
+| | |
+|---|---|
+| Method | 4-state yearly Markov model: NILM → LSIL → HSIL → SCC, with regression back to lower stages; SCC does not regress |
+| Calibration | Fitted exactly to the untreated outcomes in Östör AG, *Natural history of cervical intraepithelial neoplasia: a critical review*, Int J Gynecol Pathol 1993;12:186-192 (CIN1: 57% regress, ~31% persist, ~11% high grade, 1% invasive; CIN2/3 averaged), treated as 5-year outcomes |
+| Fitted yearly rates | LSIL: 17.9% regress, 4.5% → HSIL, 0.08% → SCC. HSIL: 7.0% → NILM, 3.0% → LSIL, 2.3% → SCC. NILM: 2%/0.2% new LSIL/HSIL |
+| Start state | Image result: NILM, LSIL, HSIL, SCC as detected; ASC-US starts as 60% NILM / 32% LSIL / 8% HSIL and ASC-H as 35% / 25% / 40% (typical CIN2+ yield of these categories) |
+| Risk adjustment | Worsening transitions × (patient risk ÷ 6.4% base rate of the risk model), clamped to 0.5-3× |
+| Example | HSIL, average risk: 9% cancer at 5 years, 14% at 10 years. LSIL, average risk: 12% HSIL-or-worse at 5 years |
+
+Limitations: the outcome data are decades old, come from mixed CIN cohorts with varying follow-up, and
+predate HPV genotyping; the model is not validated on longitudinal patient data; the risk multiplier
+borrows the risk-factor model's scale. It describes untreated natural history to support follow-up
+decisions; it is not a prognosis for a treated patient.
+
 ## Bethesda lesion-stage model (RIVA)
 
 | | |

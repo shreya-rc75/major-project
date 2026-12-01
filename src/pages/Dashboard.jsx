@@ -7,6 +7,7 @@ import { can, useAuth } from "../context/AuthContext.jsx";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/States.jsx";
 import { LabelBadge, StatusBadge } from "../components/common/Badges.jsx";
 import { RiskBadge, RiskForm, RiskResult } from "../components/risk/RiskPanel.jsx";
+import { FutureStageQuick } from "../components/risk/FutureStage.jsx";
 import MicroscopyViewer from "../components/Visualizations/MicroscopyViewer.jsx";
 import { LABELS, LABEL_COLORS, RISK_COLORS, RISK_TEXT, STAGES, STAGE_COLORS, STAGE_SHORT, STATUS_TEXT, fmtDate, pct } from "../utils/format.js";
 
@@ -124,7 +125,7 @@ export default function Dashboard() {
 
           <section className="two-col">
             <div className="card">
-              <h2>Current and future risk by patient</h2>
+              <h2>Current and future risk and stage by patient</h2>
               <p className="muted small">Latest assessment per patient, projected 5 and 10 years ahead if current exposures continue.</p>
               {data.patient_risks?.length ? <PatientRiskTable rows={data.patient_risks} /> : (
                 <EmptyState title="No risk assessments yet">They are added in the New analysis workflow, or from a patient page.</EmptyState>
@@ -193,7 +194,7 @@ function PatientRiskTable({ rows }) {
     <div className="table-wrap">
       <table>
         <thead>
-          <tr><th>Patient</th><th>Now</th><th>In 5 years</th><th>In 10 years</th><th>Level</th></tr>
+          <tr><th>Patient</th><th>Risk now</th><th>In 5 years</th><th>In 10 years</th><th>Level</th><th>Stage now → in 5 years</th><th>HSIL or worse in 5 years</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
@@ -203,6 +204,8 @@ function PatientRiskTable({ rows }) {
               <td>{r.risk_5y == null ? "—" : pct(r.risk_5y)}</td>
               <td>{r.risk_10y == null ? "—" : pct(r.risk_10y)}</td>
               <td><RiskBadge category={r.category} /></td>
+              <td className="stage-arrow">{r.current_stage ? `${STAGE_SHORT[r.current_stage]} → ${STAGE_SHORT[r.future_stage_5y]}` : "No image result"}</td>
+              <td>{r.hsil_or_worse_5y == null ? "—" : pct(r.hsil_or_worse_5y)}</td>
             </tr>
           ))}
         </tbody>
@@ -220,7 +223,7 @@ function QuickRiskCheck() {
         <h2>Quick risk check</h2>
         {res && <button type="button" className="btn ghost" onClick={() => setRes(null)}>New check</button>}
       </div>
-      {res ? <RiskResult result={res.result} /> : (
+      {res ? <><RiskResult result={res.result} /><FutureStageQuick riskProbability={res.result.probability} /></> : (
         <>
           <p className="muted small">Estimate current and future risk from clinical history. Nothing is saved.</p>
           <RiskForm predictOnly submitLabel="Estimate risk" onDone={setRes} />

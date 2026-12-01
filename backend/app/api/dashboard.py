@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai import progression
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Analysis, AnalysisResult, AnalysisStatus, Patient, RiskAssessment, User
@@ -45,7 +46,7 @@ def stats(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
     latest = (db.query(RiskAssessment).options(selectinload(RiskAssessment.patient))
               .filter(RiskAssessment.id.in_(db.query(latest_ids)))
               .order_by(RiskAssessment.probability.desc()).limit(10).all())
-    patient_risks = [_risk_row(r) for r in latest if r.patient is not None]
+    patient_risks = [_with_future_stage(db, _risk_row(r)) for r in latest if r.patient is not None]
     visual = (db.query(Analysis.id).filter(active, Analysis.status.in_([AnalysisStatus.COMPLETED, AnalysisStatus.REVIEWED]))
               .order_by(Analysis.id.desc()).first())
     return DashboardStats(
@@ -69,3 +70,19 @@ def _risk_row(r: RiskAssessment) -> PatientRiskRow:
         probability=r.probability, category=r.category, risk_5y=proj.get(5), risk_10y=proj.get(10),
         assessed_at=r.created_at,
     )
+
+
+def _with_future_stage(db: Session, row: PatientRiskRow) -> PatientRiskRow:
+    """Add the image-based current stage and the 5-year future stage, when the patient has a result."""
+    res = (db.query(AnalysisResult).join(Analysis, Analysis.id == AnalysisResult.analysis_id)
+           .filter(Analysis.patient_id == row.patient_id, Analysis.is_deleted.is_(False))
+           .order_by(Analysis.id.desc()).first())
+    if res is None:
+        return row
+    label = res.overall_label.value if hasattr(res.overall_label, "value") else res.overall_label
+    stage = "NILM" if label == "normal" else res.overall_stage
+    if label == "inconclusive" or not stage:
+        return row
+    five = progression.project(stage, label, row.probability, horizons=(5,))["horizons"][0]
+    row.current_stage, row.future_stage_5y, row.hsil_or_worse_5y = stage, five["most_likely"], five["hsil_or_worse"]
+    return row

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -246,6 +246,29 @@ class AuditOut(ORM):
     created_at: datetime
 
 
+class ProgressionInput(BaseModel):
+    stage: Literal["NILM", "ASCUS", "LSIL", "ASCH", "HSIL", "SCC"]
+    risk_probability: float | None = Field(default=None, ge=0, le=1)
+
+
+class ProgressionHorizon(BaseModel):
+    years: int
+    probabilities: dict[str, float]
+    most_likely: str
+    hsil_or_worse: float
+    cancer: float
+
+
+class ProgressionOut(BaseModel):
+    start_stage: str
+    start_distribution: dict[str, float]
+    risk_probability: float | None
+    risk_multiplier: float
+    risk_effect: str
+    horizons: list[ProgressionHorizon]
+    assumes: str
+
+
 class PatientRiskRow(BaseModel):
     """Latest risk assessment of one patient, with the 5- and 10-year projections."""
 
@@ -257,6 +280,9 @@ class PatientRiskRow(BaseModel):
     risk_5y: float | None = None
     risk_10y: float | None = None
     assessed_at: datetime
+    current_stage: str | None = None      # from the latest completed image analysis
+    future_stage_5y: str | None = None    # most likely stage in 5 years without treatment
+    hsil_or_worse_5y: float | None = None
 
 
 class DashboardStats(BaseModel):

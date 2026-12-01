@@ -326,3 +326,18 @@ h1 .badge { font-size: 0.85rem; }
   .stage-steps { grid-template-columns: repeat(3, 1fr); }
   .projection { gap: 1rem; }
 }
+
+/* Future stage prediction */
+.future-rows { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.45rem; }
+.future-rows li { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.2rem 0.75rem; align-items: center; }
+.future-when { font-weight: 700; }
+.future-bar { display: flex; height: 1.6rem; border-radius: var(--radius-s); overflow: hidden; background: var(--line); }
+.future-bar span { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem;
+  font-weight: 700; white-space: nowrap; overflow: hidden; }
+.future-summary { grid-column: 2; font-size: 0.85rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.future-legend { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.8rem; color: var(--ink-2); }
+.future-legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin-right: 0.35rem; vertical-align: -1px; }
+.future-quick { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.future-quick select { margin-left: 0.25rem; }
+.stage-arrow { white-space: nowrap; }
+@media (max-width: 640px) { .future-rows li { grid-template-columns: 1fr; } .future-summary { grid-column: 1; } }

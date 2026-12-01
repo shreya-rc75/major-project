@@ -177,6 +177,9 @@ const api = {
   // risk prediction
   riskModel: () => request("/risk/model"),
   predictRisk: (inputs) => request("/predict-risk", { method: "POST", body: inputs }),
+  getProgression: (analysisId) => request(`/analyses/${analysisId}/progression`),
+  predictProgression: (stage, riskProbability) =>
+    request("/predict-progression", { method: "POST", body: { stage, risk_probability: riskProbability ?? null } }),
   createRiskAssessment: (patientId, inputs) =>
     request(`/patients/${patientId}/risk-assessments`, { method: "POST", body: inputs }),
   listRiskAssessments: (patientId) => request(`/patients/${patientId}/risk-assessments`),

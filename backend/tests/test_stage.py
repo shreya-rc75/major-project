@@ -131,6 +131,14 @@ def test_predict_stage_endpoint(client, headers, stage_model):
     assert bad.status_code == 415
 
 
+def test_progression_needs_a_result(client, headers):
+    h = headers["technician"]
+    pid = client.post("/api/patients", headers=h, json={"full_name": "Asha"}).json()["id"]
+    aid = client.post("/api/analyses", headers=h, json={"patient_id": pid}).json()["id"]
+    r = client.get(f"/api/analyses/{aid}/progression", headers=h)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "not_ready"
+
+
 def test_predict_stage_without_model(client, headers):
     model_service.reset_cache()
     r = client.post("/api/predict-stage", headers=headers["viewer"], files={"file": ("f.png", image_bytes(), "image/png")})
@@ -147,6 +155,11 @@ def test_analysis_with_stage_model_end_to_end(client, headers, stage_model):
     res = client.get(f"/api/analyses/{aid}/result", headers=h).json()
     assert set(res["stage_probabilities"]) == set(STAGES) and sum(res["stage_counts"].values()) == 8
     assert all(d["stage"] in STAGES for d in res["detections"])
+    fut = client.get(f"/api/analyses/{aid}/progression", headers=h)
+    if res["overall_label"] == "inconclusive":  # random test weights: no starting stage
+        assert fut.status_code == 409 and fut.json()["error"]["code"] == "inconclusive"
+    else:
+        assert len(fut.json()["horizons"]) == 4 and fut.json()["risk_probability"] is not None
     vis = client.get(f"/api/generate-3d/{aid}", headers=h).json()
     assert all(c["stage"] in STAGES and c["stage_probabilities"] for c in vis["cells"])
     client.post(f"/api/analyses/{aid}/review", headers=headers["clinician"], json={"decision": "confirmed"})
@@ -155,3 +168,5 @@ def test_analysis_with_stage_model_end_to_end(client, headers, stage_model):
     from pypdf import PdfReader
     text = "".join(pg.extract_text() for pg in PdfReader(io.BytesIO(pdf)).pages)
     assert "Risk-factor assessment" in text and "Bethesda" in text
+    if res["overall_label"] != "inconclusive":
+        assert "Future stage prediction" in text

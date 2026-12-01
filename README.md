@@ -150,6 +150,7 @@ Frontend: `VITE_API_URL` (optional, if the API is on another origin), `VITE_BACK
 | Lesion stage (cell classifier) | RIVA: 959 conventional Pap-smear images, 115 patients, 15,949 expert-labelled cells (Bethesda) | NILM / ASC-US / LSIL / ASC-H / HSIL / SCC per cell + Grad-CAM | `ml/colab_riva_stage.ipynb`, `ml/riva/`, `ml/configs/riva_stage.yaml` |
 | Grade (cell classifier, original) | Herlev: 917 single cells | normal / low-grade / high-grade | `ml/colab_train.ipynb`, `ml/configs/train.yaml` |
 | Risk + future risk | UCI Cervical cancer (Risk Factors): 858 patients, 55 positive biopsies | probability of positive biopsy now, in 5 and 10 years, SHAP explanation | `ml/risk/train_risk.py` → `backend/app/ai/risk_model.json` (included) |
+| Future stage | Published natural-history outcomes of untreated CIN (Östör 1993) | stage distribution (NILM / LSIL / HSIL / SCC) in 1, 3, 5 and 10 years from the detected stage, adjusted for risk factors | `ml/progression/fit_progression.py` → `backend/app/ai/progression_model.json` (included) |
 
 The backend uses whichever image model `MODEL_PATH` points to; a RIVA stage model adds the Bethesda
 stage everywhere (results, cell table, 3D colours, dashboard, PDF). The risk model ships with the repo.

@@ -11,6 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.ai import progression
 from app.ai_constants import STAGE_NAMES
 from app.models import Analysis, ReviewOutcome
 from app.schemas import AI_DISCLAIMER
@@ -158,6 +159,14 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
             ["Main factors raising risk", ", ".join(c["label"] for c in top) or "-"],
             ["Assessed", f"{_fmt(risk.created_at)} - model {risk.model_name} v{risk.model_version}"],
         ], [45 * mm, 125 * mm]), Paragraph(risk.result.get("disclaimer", ""), small)]
+    future = _future_stage(r, latest_risk)
+    if future is not None:
+        rows = [["In", "Most likely stage", "HSIL or worse", "Cancer (SCC)"]] + [
+            [f"{h['years']} year{'s' if h['years'] > 1 else ''}", f"{h['most_likely']} - {STAGE_NAMES[h['most_likely']]}",
+             f"{h['hsil_or_worse']:.0%}", f"{h['cancer']:.1%}"] for h in future["horizons"]]
+        story += [Paragraph("Future stage prediction (untreated)", h2), grid(rows, [25 * mm, 75 * mm, 35 * mm, 35 * mm]),
+                  Paragraph(f"Starts from the detected stage {future['start_stage']}. {future['risk_effect']} "
+                            f"{future['assumes']}", small)]
     story += [Spacer(1, 10), Paragraph(f"<b>Disclaimer:</b> {AI_DISCLAIMER} Lesion stages follow the Bethesda system for "
                                        "cervical cytology; they are not FIGO cancer stages.", small)]
 
@@ -174,3 +183,13 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
                             topMargin=15 * mm, bottomMargin=18 * mm, title=f"Report {report_code}",
                             author="CerviNexa")
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
+
+
+def _future_stage(result, latest_risk):
+    if result is None:
+        return None
+    label = getattr(result.overall_label, "value", result.overall_label)
+    stage = "NILM" if label == "normal" else result.overall_stage
+    if label == "inconclusive" or not stage:
+        return None
+    return progression.project(stage, label, latest_risk.probability if latest_risk is not None else None)

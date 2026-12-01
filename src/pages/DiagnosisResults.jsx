@@ -9,6 +9,7 @@ import DisclaimerBanner from "../components/common/DisclaimerBanner.jsx";
 import AuthedImage from "../components/common/AuthedImage.jsx";
 import MicroscopyViewer from "../components/Visualizations/MicroscopyViewer.jsx";
 import { PatientRiskPanel } from "../components/risk/RiskPanel.jsx";
+import { FutureStagePanel } from "../components/risk/FutureStage.jsx";
 import { LABELS, LABEL_COLORS, REVIEW_TEXT, STAGES, STAGE_COLORS, STAGE_NAMES, STAGE_SHORT, fmtDate, pct } from "../utils/format.js";
 
 export default function DiagnosisResults() {
@@ -178,6 +179,7 @@ export default function DiagnosisResults() {
           )}
 
           <PatientRiskPanel patientId={analysis.patient_id} />
+          <FutureStagePanel analysisId={analysis.id} />
 
           <section className="card">
             <div className="tabs" role="tablist" aria-label="Details">
