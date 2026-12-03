@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     # Storage / uploads
     UPLOAD_DIR: Path = Path("./var/uploads")
     MAX_UPLOAD_MB: int = Field(default=20, gt=0)
+    MAX_IMAGES_PER_ANALYSIS: int = Field(default=12, gt=0)
 
     # Model
     MODEL_PATH: Path = Path("../ml/models/model.pt")

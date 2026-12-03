@@ -143,6 +143,8 @@ async def upload_image(analysis_id: int, request: Request, file: UploadFile = Fi
     analysis = get_analysis_or_404(db, analysis_id)
     if analysis.status not in (AnalysisStatus.PENDING, AnalysisStatus.UPLOADED, AnalysisStatus.FAILED):
         raise APIError(409, f"Cannot upload an image while the analysis is '{analysis.status.value}'")
+    if len(analysis.images) >= settings.MAX_IMAGES_PER_ANALYSIS:
+        raise APIError(409, f"An analysis can hold at most {settings.MAX_IMAGES_PER_ANALYSIS} images")
 
     # Read at most limit+1 bytes so an oversized upload is rejected without reading it all.
     data = await file.read(settings.max_upload_bytes + 1)
@@ -169,6 +171,28 @@ async def upload_image(analysis_id: int, request: Request, file: UploadFile = Fi
     db.commit()
     db.refresh(image)
     return UploadOut(image=ImageOut.model_validate(image), warnings=stored.warnings, status=analysis.status)
+
+
+@router.delete("/{analysis_id}/images/{image_id}", status_code=204)
+def delete_image(analysis_id: int, image_id: int, request: Request, user: User = Depends(can_write_patients),
+                 db: Session = Depends(get_db)):
+    """Remove one uploaded image before the analysis is run."""
+    analysis = get_analysis_or_404(db, analysis_id)
+    if analysis.status not in (AnalysisStatus.PENDING, AnalysisStatus.UPLOADED, AnalysisStatus.FAILED):
+        raise APIError(409, f"Images can't be removed while the analysis is '{analysis.status.value}'")
+    image = next((i for i in analysis.images if i.id == image_id), None)
+    if image is None:
+        raise APIError(404, "Image not found in this analysis")
+    path = storage.resolve_stored(image.stored_path)
+    db.delete(image)
+    db.flush()
+    db.refresh(analysis)
+    if not analysis.images:
+        analysis.status = AnalysisStatus.PENDING
+    audit(db, "image_removed", user=user, entity_type="analysis", entity_id=analysis.id, request=request,
+          details={"image_id": image_id})
+    db.commit()
+    path.unlink(missing_ok=True)
 
 
 @router.post("/{analysis_id}/run", status_code=202)
@@ -213,14 +237,16 @@ def get_result(analysis_id: int, _: User = Depends(get_current_user), db: Sessio
         "stage_probabilities": r.stage_probabilities,
         "detections": [
             {"id": i, "label": d.label, "stage": d.stage, "confidence": d.confidence,
-             "bbox": [d.bbox_x, d.bbox_y, d.bbox_w, d.bbox_h]}
+             "bbox": [d.bbox_x, d.bbox_y, d.bbox_w, d.bbox_h], "image_id": d.image_id}
             for i, d in enumerate(detections, 1)
         ],
         "cell_counts": {lbl.value: sum(d.label == lbl for d in detections) for lbl in FindingLabel},
         "stage_counts": ({s: sum(d.stage == s for d in detections) for s in STAGE_SCALE}
                          if any(d.stage for d in detections) else None),
+        "fields": _fields(analysis, r),
+        "key_image_id": _key_image_id(analysis, r),
         "images": {
-            "original": f"/api/files/images/{analysis.images[-1].id}" if analysis.images else None,
+            "original": f"/api/files/images/{_key_image_id(analysis, r)}" if analysis.images else None,
             "overlay": f"/api/files/analyses/{analysis.id}/overlay" if r.overlay_path else None,
             "heatmap": f"/api/files/analyses/{analysis.id}/heatmap" if r.heatmap_path else None,
             "preview": f"/api/files/analyses/{analysis.id}/preview" if r.overlay_path else None,
@@ -232,13 +258,52 @@ def get_result(analysis_id: int, _: User = Depends(get_current_user), db: Sessio
     }
 
 
+def _key_image_id(analysis: Analysis, r) -> int | None:
+    """The image shown by default: the one whose artefacts the result points at."""
+    for f in r.fields or []:
+        if f.get("overlay_path") == r.overlay_path:
+            return f["image_id"]
+    return analysis.images[-1].id if analysis.images else None
+
+
+def _fields(analysis: Analysis, r) -> list[dict]:
+    """Per-image results with their file URLs (results made before multi-image support have one)."""
+    base = f"/api/files/analyses/{analysis.id}/fields"
+    if not r.fields:
+        img = analysis.images[-1] if analysis.images else None
+        return [{"image_id": img.id if img else None, "filename": img.original_filename if img else None,
+                 "overall_label": r.overall_label, "overall_stage": r.overall_stage,
+                 "cells": len(analysis.detections),
+                 "abnormal_cells": sum(d.label in (FindingLabel.LOW_GRADE, FindingLabel.HIGH_GRADE)
+                                       for d in analysis.detections),
+                 "original": f"/api/files/images/{img.id}" if img else None,
+                 "overlay": f"/api/files/analyses/{analysis.id}/overlay",
+                 "heatmap": f"/api/files/analyses/{analysis.id}/heatmap",
+                 "preview": f"/api/files/analyses/{analysis.id}/preview"}]
+    keep = ("image_id", "filename", "overall_label", "overall_confidence", "overall_stage", "cells",
+            "abnormal_cells", "high_grade_cells")
+    return [{k: f.get(k) for k in keep} | {
+        "original": f"/api/files/images/{f['image_id']}",
+        "overlay": f"{base}/{f['image_id']}/overlay",
+        "heatmap": f"{base}/{f['image_id']}/heatmap",
+        "preview": f"{base}/{f['image_id']}/preview",
+    } for f in r.fields]
+
+
 @router.get("/{analysis_id}/visualization")
-def get_visualization(analysis_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_visualization(analysis_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db),
+                      image_id: int | None = None):
     analysis = get_analysis_or_404(db, analysis_id)
     r = _result_or_409(analysis)
-    if not r.visualization_path:
+    rel = r.visualization_path
+    if image_id is not None:
+        field = next((f for f in r.fields or [] if f["image_id"] == image_id), None)
+        if field is None:
+            raise APIError(404, "No result for that image in this analysis")
+        rel = field["visualization_path"]
+    if not rel:
         raise APIError(404, "No visualization data for this analysis")
-    path = storage.resolve_stored(r.visualization_path)
+    path = storage.resolve_stored(rel)
     if not path.is_file():
         raise APIError(404, "Visualization file missing on server")
     return json.loads(path.read_text())

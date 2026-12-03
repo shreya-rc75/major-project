@@ -142,6 +142,48 @@ def test_full_api_run(client, headers, model_file):
     assert client.post(f"/api/analyses/{aid}/run", headers=h).status_code == 409
 
 
+def test_several_images_give_one_combined_result(client, headers, model_file):
+    h = headers["technician"]
+    aid = _new_analysis(client, h, slide_png())
+    for _ in range(2):
+        r = client.post(f"/api/analyses/{aid}/upload", headers=h,
+                        files={"file": ("field.png", slide_png(), "image/png")})
+        assert r.status_code == 201, r.text
+    image_ids = [i["id"] for i in client.get(f"/api/analyses/{aid}", headers=h).json()["images"]]
+    assert len(image_ids) == 3
+    assert client.post(f"/api/analyses/{aid}/run", headers=h).status_code == 202
+    res = client.get(f"/api/analyses/{aid}/result", headers=headers["viewer"]).json()
+    fields = res["fields"]
+    assert [f["image_id"] for f in fields] == image_ids
+    assert sum(f["cells"] for f in fields) == len(res["detections"])  # verdict uses every image's cells
+    assert {d["image_id"] for d in res["detections"]} == set(image_ids)
+    assert res["key_image_id"] in image_ids
+    for f in fields:
+        for kind in ("overlay", "heatmap", "preview"):
+            img = client.get(f[kind], headers=h)
+            assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+        vis = client.get(f"/api/generate-3d/{aid}?image_id={f['image_id']}", headers=h).json()
+        assert len(vis["cells"]) == f["cells"]
+    assert client.get(f"/api/analyses/{aid}/visualization?image_id=999999", headers=h).status_code == 404
+    pdf = client.post(f"/api/reports/{aid}", headers=headers["clinician"])
+    assert pdf.status_code in (200, 201), pdf.text
+
+
+def test_remove_image_and_image_limit(client, headers, monkeypatch):
+    h = headers["technician"]
+    aid = _new_analysis(client, h, image_bytes())
+    img_id = client.get(f"/api/analyses/{aid}", headers=h).json()["images"][0]["id"]
+    assert client.delete(f"/api/analyses/{aid}/images/{img_id}", headers=headers["viewer"]).status_code == 403
+    assert client.delete(f"/api/analyses/{aid}/images/{img_id}", headers=h).status_code == 204
+    detail = client.get(f"/api/analyses/{aid}", headers=h).json()
+    assert detail["images"] == [] and detail["status"] == "pending"
+    assert client.delete(f"/api/analyses/{aid}/images/{img_id}", headers=h).status_code == 404
+    monkeypatch.setattr(settings, "MAX_IMAGES_PER_ANALYSIS", 2)
+    for expected in (201, 201, 409):
+        r = client.post(f"/api/analyses/{aid}/upload", headers=h, files={"file": ("a.png", image_bytes(), "image/png")})
+        assert r.status_code == expected
+
+
 def test_corrupt_model_marks_analysis_failed(client, headers, tmp_path, monkeypatch):
     bad = tmp_path / "bad.pt"
     bad.write_bytes(b"not a checkpoint")

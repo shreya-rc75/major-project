@@ -170,7 +170,9 @@ const api = {
   uploadImage: (id, file, onProgress) => uploadWithProgress(`/analyses/${id}/upload`, file, onProgress),
   runAnalysis: (id) => request(`/analyses/${id}/run`, { method: "POST" }),
   getResult: (id) => request(`/analyses/${id}/result`),
-  getVisualization: (id) => request(`/analyses/${id}/visualization`),
+  getVisualization: (id, imageId) =>
+    request(`/analyses/${id}/visualization${imageId ? `?image_id=${imageId}` : ""}`),
+  deleteImage: (id, imageId) => request(`/analyses/${id}/images/${imageId}`, { method: "DELETE" }),
   reviewAnalysis: (id, data) => request(`/analyses/${id}/review`, { method: "POST", body: data }),
   getAudit: (id) => request(`/analyses/${id}/audit`),
 

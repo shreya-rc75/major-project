@@ -46,3 +46,25 @@ def get_derived(analysis_id: int, kind: str, user: User = Depends(get_current_us
     if not path or not path.is_file():
         raise APIError(404, "File not found")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+FIELD_FILES = {"overlay": "overlay_path", "heatmap": "heatmap_path", "preview": "overlay_path"}
+
+
+@router.get("/analyses/{analysis_id}/fields/{image_id}/{kind}")
+def get_field_file(analysis_id: int, image_id: int, kind: str, user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    """Overlay, heatmap or preview of one image in a multi-image analysis."""
+    if kind not in FIELD_FILES:
+        raise APIError(404, "Unknown file type")
+    analysis = db.get(Analysis, analysis_id)
+    if not analysis or analysis.is_deleted or not analysis.result:
+        raise APIError(404, "File not found")
+    field = next((f for f in analysis.result.fields or [] if f.get("image_id") == image_id), None)
+    rel = field.get(FIELD_FILES[kind]) if field else None
+    if kind == "preview" and rel:
+        rel = rel.rsplit("/", 1)[0] + "/preview.png"
+    path = resolve_stored(rel) if rel else None
+    if not path or not path.is_file():
+        raise APIError(404, "File not found")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store"})

@@ -49,10 +49,11 @@ async def predict_stage(file: UploadFile = File(...), _: User = Depends(get_curr
 
 
 @router.get("/generate-3d/{analysis_id}")
-def generate_3d(analysis_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """3D viewer data for a completed analysis (same as /analyses/{id}/visualization)."""
+def generate_3d(analysis_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                image_id: int | None = None):
+    """3D viewer data for a completed analysis (same as /analyses/{id}/visualization); image_id picks an image."""
     get_analysis_or_404(db, analysis_id)
-    return get_visualization(analysis_id, user, db)
+    return get_visualization(analysis_id, user, db, image_id)
 
 
 @router.post("/predict-progression", response_model=ProgressionOut)

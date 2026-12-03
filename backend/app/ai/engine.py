@@ -139,7 +139,15 @@ class InferenceEngine:
                     region = cam_full[ya - y0:yb - y0, xa - x0:xb - x0]
                     heatmap[ya:yb, xa:xb] = np.maximum(heatmap[ya:yb, xa:xb], region)
 
+        summary = self.summarize(results)
+        return {"cells": results, **summary, "heatmap": heatmap, "inference_ms": (time.perf_counter() - t0) * 1000}
+
+    def summarize(self, results: list[CellResult]) -> dict:
+        """Image-level (or multi-image) verdict from cell results."""
         overall_label, overall_conf = self._aggregate(results)
+        if not results:
+            return {"overall_label": overall_label, "overall_confidence": overall_conf, "class_probabilities": {},
+                    "overall_stage": None, "stage_probabilities": None}
         grade_names = list(results[0].probabilities)
         mean_probs = {c: float(np.mean([r.probabilities[c] for r in results])) for c in grade_names}
         overall_stage, stage_probs = None, None
@@ -149,14 +157,11 @@ class InferenceEngine:
                 matching = [r.stage for r in results if r.label == overall_label]
                 overall_stage = max(matching, key=STAGE_SCALE.index) if matching else None
         return {
-            "cells": results,
             "overall_label": overall_label,
             "overall_confidence": overall_conf,
             "class_probabilities": mean_probs,
             "overall_stage": overall_stage,
             "stage_probabilities": stage_probs,
-            "heatmap": heatmap,
-            "inference_ms": (time.perf_counter() - t0) * 1000,
         }
 
     def _cell_result(self, cell: Cell, p: np.ndarray) -> CellResult:

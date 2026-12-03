@@ -341,3 +341,26 @@ h1 .badge { font-size: 0.85rem; }
 .future-quick select { margin-left: 0.25rem; }
 .stage-arrow { white-space: nowrap; }
 @media (max-width: 640px) { .future-rows li { grid-template-columns: 1fr; } .future-summary { grid-column: 1; } }
+
+/* Multi-image upload list */
+.upload-list { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.5rem; }
+.upload-item { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center;
+  padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.upload-item.error { border-color: var(--warn); background: var(--warn-bg); }
+.upload-thumb { width: 3.5rem; height: 3.5rem; border-radius: var(--radius-s); overflow: hidden; background: #e9edf0;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-2); }
+.upload-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.upload-info { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.upload-info strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upload-info .progress { margin-top: 0; }
+.upload-ok { color: var(--ok); }
+.upload-warn { color: var(--warn); }
+.upload-error { color: var(--warn); font-size: 0.85rem; }
+
+/* Image switcher on the results page */
+.field-strip { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+.field-strip button { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; width: 7.5rem; padding: 0.35rem;
+  border: 2px solid var(--line); border-radius: var(--radius-s); background: #fff; cursor: pointer; text-align: left; font: inherit; }
+.field-strip button[aria-pressed="true"] { border-color: var(--hema); }
+.field-strip img { width: 100%; height: 4.5rem; object-fit: cover; border-radius: 3px; background: #e9edf0; }
+.field-strip span { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -189,6 +189,7 @@ class Detection(Base):
     bbox_h: Mapped[float] = mapped_column(Float)
     contour: Mapped[list | None] = mapped_column(JSON, nullable=True)
     stage: Mapped[str | None] = mapped_column(String(16), nullable=True)  # Bethesda stage
+    image_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # which uploaded image
 
 
 class AnalysisResult(Base):
@@ -204,6 +205,8 @@ class AnalysisResult(Base):
     heatmap_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     overlay_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     visualization_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # one entry per uploaded image: its own verdict, cell counts and artefact paths
+    fields: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

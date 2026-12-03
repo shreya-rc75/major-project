@@ -120,13 +120,14 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
          + ("  - below the confidence threshold, treat as uncertain" if r.overall_label.value == "inconclusive" else "")],
         ["Mean class probabilities", probs],
         ["Cells analysed", ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted(counts.items())) or "-"],
+        ["Images analysed", str(len(r.fields)) if r.fields else "1"],
         ["Model", f"{run.model_name} v{run.model_version}" if run else "-"],
         ["Model SHA-256", Paragraph((run.model_sha256 or "-") if run else "-", small)],
     ], [45 * mm, 125 * mm]))
 
     story += [
         Paragraph("Images", h2),
-        Table([[_img(analysis.images[-1].stored_path if analysis.images else None, 54 * mm, 54 * mm),
+        Table([[_img(_key_image_path(analysis, r), 54 * mm, 54 * mm),
                 _img(r.overlay_path, 54 * mm, 54 * mm),
                 _img(r.heatmap_path, 54 * mm, 54 * mm)],
                [Paragraph("Original", small), Paragraph("Detected cells (green normal, amber low-grade, "
@@ -159,6 +160,14 @@ def build_pdf(analysis: Analysis, report_code: str, generated_by: str, out_path:
             ["Main factors raising risk", ", ".join(c["label"] for c in top) or "-"],
             ["Assessed", f"{_fmt(risk.created_at)} - model {risk.model_name} v{risk.model_version}"],
         ], [45 * mm, 125 * mm]), Paragraph(risk.result.get("disclaimer", ""), small)]
+    if r.fields and len(r.fields) > 1:
+        rows = [["Image", "Finding", "Stage", "Cells", "Abnormal"]] + [
+            [Paragraph(f.get("filename") or str(f["image_id"]), small), LABEL_TEXT[f["overall_label"]],
+             f.get("overall_stage") or "-", str(f["cells"]), str(f["abnormal_cells"])] for f in r.fields]
+        story += [Paragraph("Results per image", h2),
+                  grid(rows, [62 * mm, 40 * mm, 22 * mm, 20 * mm, 26 * mm]),
+                  Paragraph("The finding above combines the cells of all images. The images shown are from the "
+                            "image with the most severe finding.", small)]
     future = _future_stage(r, latest_risk)
     if future is not None:
         rows = [["In", "Most likely stage", "HSIL or worse", "Cancer (SCC)"]] + [
@@ -193,3 +202,13 @@ def _future_stage(result, latest_risk):
     if label == "inconclusive" or not stage:
         return None
     return progression.project(stage, label, latest_risk.probability if latest_risk is not None else None)
+
+
+def _key_image_path(analysis, result):
+    """Stored path of the image whose overlay is shown (the most severe one in multi-image analyses)."""
+    for f in result.fields or []:
+        if f.get("overlay_path") == result.overlay_path:
+            img = next((i for i in analysis.images if i.id == f["image_id"]), None)
+            if img is not None:
+                return img.stored_path
+    return analysis.images[-1].stored_path if analysis.images else None

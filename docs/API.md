@@ -30,7 +30,8 @@ List endpoints return `{"items": [...], "total": 42, "page": 1, "size": 20}`.
 | POST | `/patients/{id}/specimens` | write | Add specimen |
 | POST / GET | `/analyses` | write / any | Create (with specimen); list with `status`, `patient_id`, `q`, dates |
 | GET / DELETE | `/analyses/{id}` | any / admin | Detail; soft delete |
-| POST | `/analyses/{id}/upload` | write | Multipart `file` (JPEG/PNG/TIFF ≤ 20 MB) → quality report |
+| POST | `/analyses/{id}/upload` | write | Multipart `file` (JPEG/PNG/TIFF ≤ 20 MB) → quality report. Call once per image; up to 12 images (e.g. fields of one slide) per analysis |
+| DELETE | `/analyses/{id}/images/{image_id}` | write | Remove one uploaded image before the analysis is run |
 | POST | `/analyses/{id}/run` | write | Start background analysis (202); 503 if no model |
 | GET | `/analyses/{id}/result` | any | Finding, confidence, probabilities, detections, model info, image URLs |
 | GET | `/analyses/{id}/visualization` | any | Data for the 2D/3D viewer |
@@ -42,6 +43,7 @@ List endpoints return `{"items": [...], "total": 42, "page": 1, "size": 20}`.
 | GET | `/risk/model` | any | Risk model metadata, validation metrics, input fields |
 | POST | `/predict-risk` | any | Risk factors → current risk, 5/10-year projection, SHAP contributions (not stored) |
 | POST | `/predict-progression` | any | `{stage, risk_probability?}` → stage distribution in 1, 3, 5, 10 years (not stored) |
+| GET | `/analyses/{id}/visualization?image_id=` | any | 3D/2D viewer data; `image_id` picks one image of a multi-image analysis (default: the most severe). `/generate-3d/{id}` takes the same parameter |
 | GET | `/analyses/{id}/progression` | any | Future stage for a completed analysis, using the patient's latest risk assessment (409 if not run / inconclusive) |
 | POST / GET | `/patients/{id}/risk-assessments` | write / any | Store a risk assessment for a patient; history |
 | POST | `/predict-stage` | any | Multipart image → Bethesda stage per cell and overall (not stored; needs a model) |
@@ -80,3 +82,12 @@ curl -s -X POST $API/predict-risk -H "$AUTH" -H 'Content-Type: application/json'
 ```
 Returns `probability`, `category` (low/moderate/high), `projections` (5 and 10 years), `contributions`
 (SHAP per factor, sorted by size), `warnings` and model metrics.
+
+### Multi-image analyses
+
+All images of an analysis are run together. `GET /analyses/{id}/result` gives one combined finding over
+the cells of every image, plus `fields`: one entry per image with its own `overall_label`,
+`overall_stage`, `cells`, `abnormal_cells` and URLs for `original`, `overlay`, `heatmap` and `preview`
+(`/api/files/analyses/{id}/fields/{image_id}/{kind}`). `key_image_id` is the image with the most severe
+finding; the top-level `images` URLs and the default visualization point to it. Each detection carries
+its `image_id`.

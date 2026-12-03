@@ -21,7 +21,7 @@ export default function NewAnalysis() {
     notes: "",
   });
   const [analysis, setAnalysis] = useState(null);
-  const [upload, setUpload] = useState(null);
+  const [uploads, setUploads] = useState([]);
   const [risk, setRisk] = useState(null);
 
   // Pre-select a patient when coming from a patient page (?patient=ID)
@@ -47,8 +47,8 @@ export default function NewAnalysis() {
           onBack={() => setStep(0)} onNext={() => setStep(2)} />
       )}
       {step === 2 && (
-        <ImageStep patient={patient} specimen={specimen} analysis={analysis} upload={upload}
-          onCreated={setAnalysis} onUploaded={setUpload} onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <ImageStep patient={patient} specimen={specimen} analysis={analysis} items={uploads} setItems={setUploads}
+          onCreated={setAnalysis} onBack={() => setStep(1)} onNext={() => setStep(3)} />
       )}
       {step === 3 && (
         <RiskStep patient={patient} assessment={risk} onSaved={setRisk}
@@ -187,51 +187,83 @@ function RiskStep({ patient, assessment, onSaved, onBack, onNext }) {
   );
 }
 
-function ImageStep({ patient, specimen, analysis, upload, onCreated, onUploaded, onBack, onNext }) {
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(null);
+const MAX_IMAGES = 12;
+
+export function ImageStep({ patient, specimen, analysis, items, setItems, onCreated, onBack, onNext }) {
   const [error, setError] = useState(null);
-  const [progress, setProgress] = useState(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
+  const analysisRef = useRef(analysis);
+  const busy = items.some((it) => it.status === "uploading" || it.status === "queued");
+  const done = items.filter((it) => it.status === "done");
 
-  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+  const patch = (key, changes) => setItems((list) => list.map((it) => (it.key === key ? { ...it, ...changes } : it)));
 
-  const choose = (f) => {
-    setError(null);
-    const problem = validateImageFile(f);
-    if (problem) {
-      setFile(null);
-      setPreview(null);
-      return setError(new Error(problem));
+  const creating = useRef(null);
+  const ensureAnalysis = async () => {
+    if (analysisRef.current) return analysisRef.current;
+    if (!creating.current) {  // two quick drops share one new analysis
+      const sp = Object.fromEntries(Object.entries(specimen).map(([k, v]) => [k, v === "" ? null : v]));
+      creating.current = api.createAnalysis({ patient_id: patient.id, specimen: sp })
+        .then((a) => { analysisRef.current = a; onCreated(a); return a; })
+        .finally(() => { creating.current = null; });
     }
-    setFile(f);
-    // Browsers can't preview TIFF; show the file name instead.
-    setPreview(/tiff?$/i.test(f.name) || f.type === "image/tiff" ? null : URL.createObjectURL(f));
+    return creating.current;
   };
 
-  const send = async () => {
+  const addFiles = async (fileList) => {
     setError(null);
-    setProgress(0);
+    const files = Array.from(fileList || []);
+    const room = MAX_IMAGES - items.filter((it) => it.status !== "error").length;
+    if (files.length > room) setError(new Error(`An analysis can hold ${MAX_IMAGES} images; ${files.length - Math.max(room, 0)} not added.`));
+    const fresh = files.slice(0, Math.max(room, 0)).map((file) => {
+      const problem = validateImageFile(file);
+      return {
+        key: `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`,
+        file, name: file.name,
+        // Browsers can't preview TIFF; the server preview appears on the results page.
+        preview: problem || /tiff?$/i.test(file.name) || file.type === "image/tiff" ? null : URL.createObjectURL(file),
+        status: problem ? "error" : "queued", error: problem, progress: 0,
+      };
+    });
+    if (!fresh.length) return;
+    setItems((list) => [...list, ...fresh]);
+    let a;
     try {
-      let a = analysis;
-      if (!a) {
-        const sp = Object.fromEntries(Object.entries(specimen).map(([k, v]) => [k, v === "" ? null : v]));
-        a = await api.createAnalysis({ patient_id: patient.id, specimen: sp });
-        onCreated(a);
+      a = await ensureAnalysis();
+    } catch (err) {
+      fresh.forEach((it) => it.status === "queued" && patch(it.key, { status: "error", error: err.message }));
+      return;
+    }
+    for (const it of fresh.filter((x) => x.status === "queued")) {  // one at a time: clear progress, gentle on the server
+      patch(it.key, { status: "uploading" });
+      try {
+        const up = await api.uploadImage(a.id, it.file, (p) => patch(it.key, { progress: p }));
+        patch(it.key, { status: "done", upload: up, progress: 100 });
+      } catch (err) {
+        patch(it.key, { status: "error", error: err.message });
       }
-      onUploaded(await api.uploadImage(a.id, file, setProgress));
+    }
+  };
+
+  const remove = async (it) => {
+    setError(null);
+    try {
+      if (it.status === "done") await api.deleteImage(analysisRef.current.id, it.upload.image.id);
+      if (it.preview) URL.revokeObjectURL(it.preview);
+      setItems((list) => list.filter((x) => x.key !== it.key));
     } catch (err) {
       setError(err);
-    } finally {
-      setProgress(null);
     }
   };
 
   return (
     <section className="card">
       <p className="eyebrow">{patient.full_name} · {patient.patient_code}</p>
-      <h2>Upload microscopy image</h2>
+      <h2>Upload microscopy images</h2>
+      <p className="muted small">
+        Add one image or several fields from the same slide. All images are analysed together for one result.
+      </p>
       <div
         className={`dropzone ${dragging ? "dragging" : ""}`}
         role="button"
@@ -240,43 +272,61 @@ function ImageStep({ patient, specimen, analysis, upload, onCreated, onUploaded,
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && inputRef.current?.click()}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files[0]); }}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }}
       >
-        <input ref={inputRef} type="file" accept=".jpg,.jpeg,.png,.tif,.tiff,image/jpeg,image/png,image/tiff"
-          hidden data-testid="file-input" onChange={(e) => choose(e.target.files[0])} />
-        {preview ? <img src={preview} alt="Selected slide preview" /> : <ImageUp size={36} aria-hidden="true" />}
-        <strong>{file ? file.name : "Drop an image here or click to choose"}</strong>
-        <span className="muted small">JPEG, PNG or TIFF · max 20 MB</span>
+        <input ref={inputRef} type="file" multiple accept=".jpg,.jpeg,.png,.tif,.tiff,image/jpeg,image/png,image/tiff"
+          hidden data-testid="file-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+        <ImageUp size={36} aria-hidden="true" />
+        <strong>{items.length ? "Add more images" : "Drop images here or click to choose"}</strong>
+        <span className="muted small">JPEG, PNG or TIFF · max 20 MB each · up to {MAX_IMAGES} images</span>
       </div>
-
-      {progress !== null && (
-        <div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-          <div style={{ width: `${progress}%` }} />
-        </div>
-      )}
       <InlineError error={error} />
 
-      {upload && (
-        <div className={`quality ${upload.warnings.length ? "warn" : "ok"}`}>
-          {upload.warnings.length ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
-          <div>
-            <strong>Image quality: {upload.image.quality?.score ?? "—"}/100</strong>
-            <span className="muted small">
-              {" "}· {upload.image.width}×{upload.image.height}px · sharpness {upload.image.quality?.blur_variance}
-              {" "}· brightness {upload.image.quality?.brightness}
-            </span>
-            {upload.warnings.map((w) => <p key={w}>{w}</p>)}
-            {upload.warnings.length > 0 && <p className="small">You can upload a better image, or continue anyway.</p>}
-          </div>
-        </div>
+      {items.length > 0 && (
+        <ul className="upload-list" aria-label="Uploaded images">
+          {items.map((it) => {
+            const q = it.upload?.image.quality;
+            const warn = it.upload?.warnings?.length > 0;
+            return (
+              <li key={it.key} className={`upload-item ${it.status}`}>
+                <div className="upload-thumb">
+                  {it.preview ? <img src={it.preview} alt="" /> : <ImageUp size={22} aria-hidden="true" />}
+                </div>
+                <div className="upload-info">
+                  <strong title={it.name}>{it.name}</strong>
+                  {(it.status === "uploading" || it.status === "queued") && (
+                    <div className="progress" role="progressbar" aria-label={`Uploading ${it.name}`}
+                      aria-valuenow={it.progress} aria-valuemin={0} aria-valuemax={100}>
+                      <div style={{ width: `${it.progress}%` }} />
+                    </div>
+                  )}
+                  {it.status === "error" && <span className="upload-error">{it.error}</span>}
+                  {it.status === "done" && (
+                    <span className={`small ${warn ? "upload-warn" : "upload-ok"}`}>
+                      {warn ? <AlertTriangle size={14} aria-hidden="true" /> : <CheckCircle2 size={14} aria-hidden="true" />}
+                      {" "}Quality {q?.score ?? "—"}/100 · {it.upload.image.width}×{it.upload.image.height}px
+                      {warn && <> · {it.upload.warnings[0]}</>}
+                    </span>
+                  )}
+                </div>
+                <button type="button" className="btn ghost small" onClick={() => remove(it)}
+                  disabled={it.status === "uploading" || it.status === "queued"} aria-label={`Remove ${it.name}`}>
+                  Remove
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {done.some((it) => it.upload.warnings.length) && (
+        <p className="small muted">Images with a quality warning can still be analysed; replace them if you have sharper ones.</p>
       )}
 
       <div className="actions">
         <button type="button" className="btn ghost" onClick={onBack} disabled={!!analysis}>Back</button>
-        <button type="button" className="btn secondary" disabled={!file || progress !== null} onClick={send}>
-          {upload ? "Replace image" : "Upload"}
+        <button type="button" className="btn primary" disabled={!done.length || busy} onClick={onNext}>
+          {busy ? "Uploading…" : `Continue with ${done.length} image${done.length === 1 ? "" : "s"}`}
         </button>
-        <button type="button" className="btn primary" disabled={!upload} onClick={onNext}>Continue</button>
       </div>
     </section>
   );
@@ -323,7 +373,7 @@ function RunStep({ analysis, onDone }) {
     <section className="card center-card">
       <h2>Run AI analysis</h2>
       <p className="muted">
-        The image will be segmented into cells, each cell classified with a calibrated confidence, and an attention
+        Every uploaded image will be segmented into cells, each cell classified with a calibrated confidence, and an attention
         heatmap generated. Results must be reviewed by a clinician.
       </p>
       {status === "processing" ? (

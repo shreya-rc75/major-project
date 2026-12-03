@@ -22,6 +22,7 @@ export default function DiagnosisResults() {
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [fieldId, setFieldId] = useState(null);
   const [tab, setTab] = useState("cells");
   const [reportBusy, setReportBusy] = useState(false);
   const pollRef = useRef(null);
@@ -35,6 +36,7 @@ export default function DiagnosisResults() {
         const [r, v] = await Promise.all([api.getResult(id), api.getVisualization(id).catch(() => null)]);
         setResult(r);
         setVis(v);
+        setFieldId(r.key_image_id ?? null);
       }
       return a;
     } catch (err) {
@@ -95,6 +97,16 @@ export default function DiagnosisResults() {
   if (!analysis) return <div className="page"><LoadingState /></div>;
 
   const hasResult = !!result;
+  const fields = result?.fields || [];
+  const field = fields.find((f) => f.image_id === fieldId);
+  const viewerImages = field ? { original: field.original, overlay: field.overlay, heatmap: field.heatmap, preview: field.preview }
+    : result?.images;
+  const showField = async (fid) => {
+    if (fid === fieldId) return;
+    setFieldId(fid);
+    setSelectedId(null);
+    setVis(await api.getVisualization(analysis.id, fid).catch(() => null));
+  };
   const canRun = can(user, "writePatients") && ["uploaded", "failed", "completed"].includes(analysis.status)
     && analysis.images.length > 0;
 
@@ -171,9 +183,12 @@ export default function DiagnosisResults() {
             <ReviewPanel analysis={analysis} result={result} canReview={can(user, "review")} onDone={load} />
           </section>
 
+          {fields.length > 1 && <FieldStrip fields={fields} selected={fieldId} onSelect={showField} />}
+
           {vis ? (
-            <MicroscopyViewer data={vis} images={result.images} selectedId={selectedId} onSelect={setSelectedId}
-              initialMode="3d" title="3D cell visualization" />
+            <MicroscopyViewer key={fieldId ?? "single"} data={vis} images={viewerImages} selectedId={selectedId}
+              onSelect={setSelectedId} initialMode="3d"
+              title={field && fields.length > 1 ? `3D cell visualization: ${field.filename}` : "3D cell visualization"} />
           ) : (
             <section className="card"><EmptyState title="Visualization data not available" /></section>
           )}
@@ -325,6 +340,31 @@ function ReviewPanel({ analysis, result, canReview, onDone }) {
         </form>
       )}
     </div>
+  );
+}
+
+function FieldStrip({ fields, selected, onSelect }) {
+  const total = fields.reduce((n, f) => n + f.cells, 0);
+  return (
+    <section className="card">
+      <h2>Images ({fields.length})</h2>
+      <p className="muted small">
+        The finding combines all {total} cells from {fields.length} images. Choose an image to see its cells,
+        heatmap and 3D view; the most severe one opens first.
+      </p>
+      <ul className="field-strip">
+        {fields.map((f) => (
+          <li key={f.image_id}>
+            <button type="button" aria-pressed={f.image_id === selected} onClick={() => onSelect(f.image_id)}>
+              <AuthedImage path={f.preview} alt="" />
+              <span title={f.filename}>{f.filename}</span>
+              <LabelBadge label={f.overall_label} />
+              <span className="muted">{f.abnormal_cells} of {f.cells} cells abnormal</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
