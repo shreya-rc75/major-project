@@ -1,0 +1,58 @@
+# Bethesda lesion-stage classifier trained on RIVA single-cell crops (made by ml/riva/prepare_riva.py)
+seed: 42
+experiment_name: efficientnet_b0_riva_stage
+model_version: "2.0.0"
+
+data:
+  root: ml/data/raw/riva_cells
+  splits_dir: ml/data/splits_riva
+  image_extensions: [".png"]
+  exclude_patterns: []
+  val_fraction: 0.15
+  test_fraction: 0.15
+  # Crops are named <slide>_<patch>_<cell>.png, e.g. HSIL-LSIL_4_2_017.png -> group "HSIL-LSIL_4".
+  # All cells of one slide (= one patient) stay in the same split.
+  group_regex: "^([A-Za-z][A-Za-z\\-]*_\\d+)_"
+  class_map:
+    nilm: NILM
+    ascus: ASCUS
+    lsil: LSIL
+    asch: ASCH
+    hsil: HSIL
+    scc: SCC
+
+classes: [NILM, ASCUS, LSIL, ASCH, HSIL, SCC]
+
+model:
+  arch: efficientnet_b0
+  pretrained: true
+  input_size: 224
+
+train:
+  epochs: 30
+  batch_size: 64
+  lr: 0.0003
+  weight_decay: 0.0001
+  label_smoothing: 0.05
+  class_weighted_loss: true
+  early_stopping_patience: 6
+  num_workers: 2
+  amp: true
+
+augment:
+  hflip: true
+  vflip: true
+  rotation_deg: 180
+  color_jitter: [0.2, 0.2, 0.15, 0.03]
+  blur_prob: 0.2
+
+inference:
+  uncertainty_threshold: 0.5
+  # Detect nuclei in the uploaded image and classify a fixed-size crop around each,
+  # matching how the training crops were made.
+  crop_mode: nucleus
+  crop_size: 160
+
+output:
+  models_dir: ml/models
+  reports_dir: ml/reports_riva

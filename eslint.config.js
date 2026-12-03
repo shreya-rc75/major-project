@@ -17,5 +17,15 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Setting a "loading" flag before fetching in an effect is the standard data-loading
+      // pattern used throughout this app; this new rule flags it as a performance hint.
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  {
+    // Build/config files run in Node, not the browser
+    files: ['vite.config.js', 'eslint.config.js'],
+    languageOptions: { globals: globals.node },
   },
 ])

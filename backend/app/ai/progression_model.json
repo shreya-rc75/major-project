@@ -1,0 +1,72 @@
+{
+  "states": [
+    "NILM",
+    "LSIL",
+    "HSIL",
+    "SCC"
+  ],
+  "annual_transition": [
+    [
+      0.978,
+      0.02,
+      0.002,
+      0.0
+    ],
+    [
+      0.1785,
+      0.77561,
+      0.04504,
+      0.00084
+    ],
+    [
+      0.07012,
+      0.0295,
+      0.87752,
+      0.02286
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "calibration": {
+    "source": "\u00d6st\u00f6r AG. Natural history of cervical intraepithelial neoplasia: a critical review. Int J Gynecol Pathol. 1993;12(2):186-192.",
+    "assumed_horizon_years": 5,
+    "targets_5y": {
+      "LSIL": [
+        0.57,
+        0.31,
+        0.11,
+        0.01
+      ],
+      "HSIL": [
+        0.3,
+        0.08,
+        0.53,
+        0.09
+      ]
+    },
+    "fitted_5y": {
+      "LSIL": [
+        0.57,
+        0.31,
+        0.11,
+        0.01
+      ],
+      "HSIL": [
+        0.3,
+        0.08,
+        0.53,
+        0.09
+      ]
+    },
+    "max_abs_error": 0.0
+  },
+  "baseline_risk_probability": 0.0641,
+  "risk_multiplier_bounds": [
+    0.5,
+    3.0
+  ]
+}
